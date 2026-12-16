@@ -1,33 +1,52 @@
 # Pi API/source notes for Apex — Phase 0
 
-Research only, retrieved 2026-10-01; re-audited against the v1.3.0 release on 2026-10-19 and the v1.4.0 release on 2026-10-29. No Pi feature code, package installation, provider/model request, benchmark execution, or user-machine change was made for this audit.
+Research only, retrieved 2026-10-01; re-audited against the v1.3.0 release on 2026-10-19, the v1.4.0 release on 2026-10-29 and the v1.10.0 release on 2026-12-17. No Pi feature code, package installation, provider/model request, benchmark execution, or user-machine change was made for this audit.
 
 ## Provenance and scope
 
 | Item | Verified value |
 |---|---|
 | Official source | <https://github.com/earendil-works/pi> |
-| Audited source commit | `4a080252f06caf63a525d7873c5d94d3c23887e0` (the `v1.4.0` release tag commit) |
-| Commit time | `2026-10-22T00:29:13+02:00` |
-| Commit subject | `Release v1.4.0` |
-| CLI package/version in that commit | `@earendil-works/pi-coding-agent`, `1.4.0` |
+| Audited source commit | `23b38e60d3506a7fefc2b31db65e680f4d7a8350` (the `v1.10.0` release tag commit) |
+| Commit time | `2026-12-11T22:58:42+01:00` |
+| Commit subject | `Release v1.10.0` |
+| CLI package/version in that commit | `@earendil-works/pi-coding-agent`, `1.10.0` |
 | npm runtime requirement | Node.js `>=22.19.0` (`packages/coding-agent/package.json:96`) |
-| Official release/changelog | [v1.4.0](https://github.com/earendil-works/pi/releases/tag/v1.4.0), dated 2026-10-21 (`packages/coding-agent/CHANGELOG.md:3`, [official changelog](https://pi.dev/changelog)) |
+| Official release/changelog | [v1.10.0](https://github.com/earendil-works/pi/releases/tag/v1.10.0), dated 2026-12-11 (`packages/coding-agent/CHANGELOG.md:3`, [official changelog](https://pi.dev/changelog)) |
 | Documentation | [latest](https://pi.dev/docs/latest), mutable; retrieved on the audit date, not independently pinned to the source commit |
-| Local source | Temporary shallow fetch of the tag commit (and the previous `v1.3.0` audit commit, for diffing); inspected read-only and deleted afterwards |
+| Local source | Temporary blob-filtered bare clone (tags `v1.4.0`, `v1.9.1`, `v1.10.0`), inspected read-only with `git diff`/`git show` and deleted afterwards; npm tarballs of `@earendil-works/pi-ai` 1.4.0–1.10.0 for the model catalog |
 
-The audited commit **is** the `v1.4.0` release tag commit (lightweight tag; `git log -1`: `4a080252f06caf63a525d7873c5d94d3c23887e0`, `Release v1.4.0`), and `packages/coding-agent/package.json:3` declares `1.4.0`. The previous audit pinned the `v1.3.0` tag commit `71023aec1546d6d677a65669c5665c0927ce0dd0`; the one before it pinned `8ce69e9d2b171d173fe4b6b2b6256f1f4411e69d`, an unreleased commit 17 commits past the `v0.99.2` tag. Pin-relevant source fingerprints at the tag (all four byte-identical to `v1.3.0`), for comparison with a future audit:
+The audited commit **is** the `v1.10.0` release tag commit (lightweight tag; `git log -1`: `23b38e60d3506a7fefc2b31db65e680f4d7a8350`, `Release v1.10.0`), and `packages/coding-agent/package.json:3` declares `1.10.0`. Previous audits pinned the `v1.4.0` tag commit `4a080252f06caf63a525d7873c5d94d3c23887e0`, the `v1.3.0` tag commit `71023aec1546d6d677a65669c5665c0927ce0dd0` and, first, `8ce69e9d2b171d173fe4b6b2b6256f1f4411e69d`, an unreleased commit 17 commits past the `v0.99.2` tag. Pin-relevant source fingerprints at the tag (all four changed since `v1.4.0`), for comparison with a future audit:
 
-| Tag source file | SHA-256 at `v1.4.0` |
+| Tag source file | SHA-256 at `v1.10.0` |
 |---|---|
-| `packages/coding-agent/src/core/extensions/types.ts` | `cb54c7a4fedb3473bb995694bbc1f2988c144fb0b802bfd1b656816bc25d0f25` |
-| `packages/coding-agent/src/core/system-prompt.ts` | `5e28c82634113d0cca7ff5da6fa94e27aaae80e461cd5664ced9dbcef6f89089` |
-| `packages/coding-agent/src/core/tools/file-mutation-queue.ts` | `33cb06ac9bcdf32c8b84d9d12e33be44c503a7670f668e003a3262cd34294d11` (unchanged since the previous audit) |
-| `packages/coding-agent/src/core/settings-manager.ts` | `aef8fea51000f291c1c51d81fd9b30f7a2bdd0e68370ad84b969e5fd15667e98` |
+| `packages/coding-agent/src/core/extensions/types.ts` | `983dcb086d366a5bab92cfcd66c24e90e0c20342f5e298ae1790e6245e8d3989` |
+| `packages/coding-agent/src/core/system-prompt.ts` | `c0534596b80c9495ea430b908c7e90b5bbad644dcee5b6f4afc70da74974875d` |
+| `packages/coding-agent/src/core/tools/file-mutation-queue.ts` | `c246c689ff5c210348359ff8979f2a2b8756276e43789ccc182093470924c122` |
+| `packages/coding-agent/src/core/settings-manager.ts` | `ca8a4d3c2e427dc0458ea10b1e2d6865ab92a9b0cddc77ac3a9e7cc17ebb1c3f` |
 
-The npm package installed in this repository's `node_modules/@earendil-works/pi-coding-agent` reports version `1.4.0`, and its `dist/core/extensions/types.d.ts` declares `BeforeAgentStartUserEvent` and `ToolRendererResolver`; installed runtime behavior is exercised only by the offline micro gates. Current official imports use `@earendil-works/*`; old `@mariozechner/*` or `@badlogic/*` examples must not silently define the target API.
+The npm package installed in this repository's `node_modules/@earendil-works/pi-coding-agent` reports version `1.10.0`; installed runtime behavior is exercised only by the offline micro gates and unit tests. Current official imports use `@earendil-works/*`; old `@mariozechner/*` or `@badlogic/*` examples must not silently define the target API.
 
-Read the repository's [AGENTS.md](https://github.com/earendil-works/pi/blob/4a080252f06caf63a525d7873c5d94d3c23887e0/AGENTS.md) and [README](https://github.com/earendil-works/pi/blob/4a080252f06caf63a525d7873c5d94d3c23887e0/README.md). Their contribution rules require full-file inspection for audits, explicit-path git operations, no unsolicited commits, `--ignore-scripts` dependency hydration, and faux-provider testing rather than paid test calls. We changed neither upstream code nor its dependencies.
+Read the repository's [AGENTS.md](https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/AGENTS.md) and [README](https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/README.md). Their contribution rules require full-file inspection for audits, explicit-path git operations, no unsolicited commits, `--ignore-scripts` dependency hydration, and faux-provider testing rather than paid test calls. We changed neither upstream code nor its dependencies.
+
+## Changes since the previous audit (v1.4.0 → v1.10.0)
+
+Diff basis: `git diff 4a080252f06caf63a525d7873c5d94d3c23887e0 23b38e60d3506a7fefc2b31db65e680f4d7a8350 -- packages/coding-agent packages/agent/src packages/ai/src packages/codemode/src` (5,214 commits; 175 files under `packages/coding-agent/src`). Upstream release notes: `packages/coding-agent/CHANGELOG.md` sections 1.5.0–1.10.0. Of the files the previous audit listed as byte-identical, only `virtual-models.ts` and `tools/index.ts` still are. Also unchanged: `RetrySettingsSchema`, `CompactionEntry`/`BranchSummaryEntry`, `getDefaultSessionDirPath`, `modes/json-event.ts`, `docs/json.md`, pi-ai `getSupportedThinkingLevels`, and every extension event/result declaration in the appendix below (its `v1.4.0` line numbers are kept). The package export map (`"."` → `./dist/index.js`, `./rpc-entry`, `bin.pi` → `dist/bundle/cli.js`) still serves `resolvePi()`. Line numbers in this table are `v1.10.0` lines.
+
+| Area | Change relevant to Apex | Evidence |
+|---|---|---|
+| Model catalog | `openai-codex` gains GPT-6.1 Terra, GPT-6.2 Astra/Sol and GPT-6.3 Astra (`gpt-6.3-astra`: `thinkingLevelMap` `off:null`, `minimal→low`, `low`…`max`; 272k context, 128k output; tiered cost). GPT-6.3 Astra is added by `03808d77c76d3a2c2ea28237e3478fd48b360e2f` (`feat(ai): add GPT-6.3 Astra`), first released in `v1.10.0`; the `pi-ai` 1.9.1 tarball has no GPT-6.3 model. Catalogs stay static JSON (`dist/providers/data/*.json`); only `radius` refreshes models over the network. | `packages/ai/src/providers/data/openai-codex.json`; `packages/ai/src/models.ts:1318–1327` |
+| ModelRuntime | No `#private` fields; `refresh` unchanged. Builtin providers gain `google-ai-ultra`. `stream`/`streamSimple`/`fetchDeferred` pass `options.signal` to `lazyStream`. `settleCredentialWrites()` is new. `getProviderAuthStatus` returns `configured:false, source:"stored"` for a stored credential that does not resolve. | `core/model-runtime.ts:219–270,647–666,724–813,894` |
+| Tool loadout | `_restoreToolsFromTranscript` still replays all `getBranch()` system messages (before `session_tree`), and also records `_restoredToolNames`; `setActiveToolsByName` clears pending tools only when it deactivates a restored one; `reload()` treats the active loadout as restored. `_applyToolLoadout` keeps the order of tools that stay active and appends new ones (#11495). | `core/agent-session.ts:1650–1661,1707–1718,1953–1990,3933–3936,4374–4388` |
+| Run preparation | `_prepareRun` order unchanged; `emitBeforeAgentStart` and `getSystemPromptOptions()` receive `_currentBaseSystemPromptOptions()`, whose `model` names the next request's model; `_preparePromptAndToolLoadout` sets it again. `prompt()` reserves the context through input hooks and auth (`_promptPreflightCount`), rejects prompts during branch summaries, and queues a prompt that loses a same-tick race by `streamingBehavior` (#12186). `reload()` refuses while streaming or compacting. | `core/agent-session.ts:1579–1598,1861–1890,2056–2110,2215–2350,3905–3915` |
+| System prompt | New `model` section (`You are powered by the model …`), placed after skills and before cwd. | `core/system-prompt.ts:142` |
+| Codemode | The tool description is fixed (`CODEMODE_DESCRIPTION`, plus a `models` line only with model access). Tools and namespaces scripts can call move to a `codemode` system prompt section written at `before_agent_start` while codemode is active, listed by exposure (deferred tools only through their namespace). `prepareLoadout` only annotates declared tools that resolve to objects (`on`) or hides direct declarations (`only`). Scripts use `api()` instead of `searchTools`/`describeTool`; `reachesTools` returns nothing; `pi.registerPendingNamespace` lets scripts wait for late tools. Default `codemode.inlineBudget` 0 (was 3000). | `extensions/codemode/{index,tool}.ts`; `packages/codemode/src/discovery.ts:69–71`; `core/settings-defaults.ts:63` |
+| Built-in tools | Edit computes a windowed diff (`generateEditDiff`) before `ops.writeFile` and splices replacements into the original text, keeping untouched line endings; `ops.writeFile` still runs only after every edit matched and its errors are not wrapped. Bash/PowerShell `structuredContent` gains optional `full_output_error`. Read accepts an optional `createReadStream`. `find` anchors path patterns at the search directory; grep, find and ls clamp limits to at least one. Limits, truncation and argument schemas in the tool contracts table are unchanged. | `core/tools/edit.ts:184–212`; `core/tools/edit-diff.ts:589–626`; `core/tools/bash.ts:60,449`; `core/tools/{read,find,grep,ls}.ts` |
+| Sessions | `SessionManager.open` without a session directory now uses the cwd's default directory instead of the file's parent; directories are created on first write; a failed append leaves memory unchanged. Apex always passes explicit directories. | `core/session-manager.ts:1010–1035,1218–1235,1792–1823` |
+| Settings | `showCacheMissNotices` migrates to `notices.{cacheMisses,cacheWarming,compactionCosts,reasoningDrops}`; `enableInstallTelemetry` is removed; `cacheWarming` defaults to `idle` (was `streaming`). `Settings.retry` is unchanged. | `core/settings-schema.ts`; `core/settings-manager.ts:409–425`; `core/settings-defaults.ts:65` |
+| Extension API | Additive: `appendUsage(record)`, `registerPendingNamespace`/`getPendingNamespaces`, `MarkdownTransformerOptions`, `KeybindingHints`, `ToolInfo.outputSchema`; provider model config types move to `provider-composer.ts`. Subscriptions unchanged. | `core/extensions/types.ts` |
+| Print/JSON mode | Print mode subscribes to session events before `bindExtensions`, so entries appended by `session_start` handlers reach JSON output; SIGHUP is handled on all platforms; signal handlers stay until disposal ends. JSON event shape unchanged. | `modes/print-mode.ts:37–125,170–180` |
+| Packaging | Version 1.10.0; internal deps exact-pinned `1.10.0`, plus new `@earendil-works/pi-schema` (tool argument validation); still no `npm-shrinkwrap.json` and no install scripts. Node `>=22.19.0` unchanged. | `packages/coding-agent/package.json` |
 
 ## Changes since the previous audit (v1.3.0 → v1.4.0)
 

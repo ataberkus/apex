@@ -48,7 +48,7 @@ const sameSet=(left,right)=>left.length===right.length&&left.every(name=>right.i
 /**
  * Tool names the branch declares, folded like Pi's getCurrentTools(): Pi's agent loop records the
  * active-tool delta as a system message before each model request, and resume or /tree replays every
- * one on the branch, including those before a compaction (Pi 1.4.0 _restoreToolsFromTranscript).
+ * one on the branch, including those before a compaction (Pi 1.10.0 _restoreToolsFromTranscript).
  * Undefined when the branch declares no tools, in which case Pi leaves the loadout alone.
  */
 export function recordedToolNames(messages){

@@ -219,7 +219,8 @@ export async function correctToolCall(event, ctx, {approval} = {}) {
       if (bytes.includes(0)) throw new Error('Edit precondition requires a text file');
       // Pi's own matching handles BOM, CRLF, tolerant whitespace, ambiguity and overlap.
       // Operations contain captured bytes and a writer that cannot modify files. Pi calls writeFile only after every
-      // edit matched; the writer aborts the dry run there, which skips Pi's whole-file diff and patch generation.
+      // edit matched; the writer aborts the dry run there. Since Pi 1.10.0 the edit diff (windowed around the
+      // replacements, no longer whole-file) is computed before the writer, so the dry run pays for it.
       const native = createEditToolDefinition(ctx.cwd, {operations: {
         access: async () => {}, readFile: async () => bytes, writeFile: async () => { throw EDIT_PRECHECK_MATCHED; },
       }});
