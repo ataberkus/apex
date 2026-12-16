@@ -250,7 +250,7 @@ function account(state, selected, model, pricing) {
     if (entry.type === 'model_change' && id(entry.provider) && id(entry.modelId)) state.lastModel = {provider: entry.provider, id: entry.modelId};
     if (entry.message?.role === 'assistant' && id(entry.message.provider) && id(entry.message.model)) state.lastModel = {provider: entry.message.provider, id: entry.message.model};
     const record = usageRecord(entry);
-    // Pi 1.4.0 writes native compaction and branch-summary usage without the model; it runs them on the session model.
+    // Pi 1.10.0 writes native compaction and branch-summary usage without the model; it runs them on the session model.
     if (record && ['compaction', 'branch_summary'].includes(record.kind) && entry.fromHook !== true &&
       !id(record.provider) && !id(record.model) && state.lastModel) Object.assign(record, {provider: state.lastModel.provider, model: state.lastModel.id});
     if (record) {

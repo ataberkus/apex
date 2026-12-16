@@ -29,7 +29,7 @@ async function fixture() {
     parameters: {type: 'object', properties: {}}, execute: async () => ({content: []})},
   {name: 'inline_compare', description: 'Compare small local values.', exposure: 'codemode',
     parameters: {type: 'object', properties: {}}, execute: async () => ({content: []})}];
-  return {names, runtime, runner, rare, active};
+  return {names, runtime, runner, rare, active, extension};
 }
 
 test('native lazy registration stays inactive and adds no MCP or model router', async () => {
@@ -47,19 +47,24 @@ test('native lazy registration stays inactive and adds no MCP or model router', 
   assert.equal(runtime.mcpServers.list().length, 0);
 });
 
-test('native codemode loadout omits deferred declarations and classifier access', async () => {
-  const {runner, rare} = await fixture();
-  const codemode = runner.getToolDefinition('codemode');
-  const loadout = {declared: [codemode], callable: rare, registered: [codemode, ...rare],
-    getExposure: name => name === 'codemode' ? 'model-only' : rare.find(tool => tool.name === name).exposure,
-    getNamespace: name => rare.find(tool => tool.name === name)?.namespace,
-    getPromptGuidelines: name => [codemode, ...rare].find(tool => tool.name === name)?.promptGuidelines ?? []};
-  const before = codemode.prepareLoadout(loadout).descriptions.codemode;
+test('native codemode section omits deferred declarations and classifier access', async () => {
+  const {runner, active, extension} = await fixture();
+  // Pi 1.10.0 lists script-callable tools in a `codemode` system prompt section written at before_agent_start;
+  // the tool's own description no longer depends on the loadout.
+  assert.doesNotMatch(runner.getToolDefinition('codemode').description, /`models`|models\./);
+  const [onAgentStart] = extension.handlers.get('before_agent_start');
+  const section = () => {
+    const sections = {};
+    onAgentStart({type: 'before_agent_start', systemPromptOptions: {sections}}, {});
+    return sections.codemode;
+  };
+  active.push('codemode');
+  const before = section();
   assert.match(before, /inline_compare/);
-  assert.doesNotMatch(before, /Extract source symbols|rare_outline\(/);
+  assert.doesNotMatch(before, /Extract source symbols|rare_outline/);
   assert.doesNotMatch(before, /models\.classify|models\.getAvailableOfType/);
-  const after = codemode.prepareLoadout({...loadout, declared: [codemode, rare[0]]}).descriptions.codemode;
-  assert.equal(after, before, 'direct discovery must not redeclare codemode');
+  active.push('rare_outline');
+  assert.equal(section(), before, 'direct discovery must not redeclare codemode');
 });
 
 test('native tool_search loads matching deferred tools only for the next declaration set', async () => {

@@ -6,14 +6,36 @@ Audited 2026-10-01. Phase 0 research and offline measuring tools are prepared; r
 
 | Component | Pin |
 |---|---|
-| Pi npm package | @earendil-works/pi-coding-agent 1.4.0 (was 1.3.0 before 2026-10-29, and 0.99.2 for the phase records below); bun.lock pins it and every transitive dependency by integrity |
-| Audited Pi source | v1.4.0 tag 4a080252f06caf63a525d7873c5d94d3c23887e0 (previous audit: v1.3.0 tag 71023aec1546d6d677a65669c5665c0927ce0dd0; the first audit used unreleased 8ce69e9d2b171d173fe4b6b2b6256f1f4411e69d, 17 commits after the v0.99.2 tag 005af57d) |
+| Pi npm package | @earendil-works/pi-coding-agent 1.10.0 (was 1.4.0 before 2026-12-17, 1.3.0 before 2026-10-29, and 0.99.2 for the phase records below); bun.lock pins it and every transitive dependency by integrity |
+| Audited Pi source | v1.10.0 tag 23b38e60d3506a7fefc2b31db65e680f4d7a8350 (previous audits: v1.4.0 tag 4a080252f06caf63a525d7873c5d94d3c23887e0, v1.3.0 tag 71023aec1546d6d677a65669c5665c0927ce0dd0; the first audit used unreleased 8ce69e9d2b171d173fe4b6b2b6256f1f4411e69d, 17 commits after the v0.99.2 tag 005af57d) |
 | Harbor runtime | git source 99218a4611e3bd76e49ce3b5f977e8c8134ad3ac; version label 0.23.0 |
 | Reference adapter, research only | badlogic/pi-terminal-bench 0074c915dc7d8ceeba5f61b19e7b9aa078564fa3 |
 | Validated environment | Linux x86_64; Node 24.19.0; Python 3.12.14 |
 | User target | Windows local; exact container host remains unset |
 
 Pi requires Node >=22.19.0; Harbor requires Python >=3.12. Upstream code was inspected read-only. No Pi core patch or upstream PR was needed.
+
+### Pi 1.10.0 upgrade (from 1.4.0)
+
+Reason: the ChatGPT/Codex (`openai-codex`) catalog in 1.4.0 ends at GPT-6.1. GPT-6.3 Astra (`openai-codex/gpt-6.3-astra`, levels minimal–max, `off` unsupported) first ships in v1.10.0 (commit 03808d77c76d3a2c2ea28237e3478fd48b360e2f, `feat(ai): add GPT-6.3 Astra`, 2026-12-11; no earlier release has it). 1.10.0 also adds GPT-6.2 Astra/Sol and GPT-6.1 Terra to that catalog. The only Astra 6.3 variant in the Codex catalog is the base model; `gpt-6.3-astra-fast` exists only on the Vercel gateway. The dashboard and `--apex-pair` read the installed static catalog, so no model is defined by hand.
+
+[The Pi API appendix](research/pi-api-notes.md) records the re-audit (`git diff v1.4.0 v1.10.0`). None of the internals Apex mirrors moved:
+
+- `ModelRuntime` still has no `#private` fields and an unchanged `refresh`; `create({modelsPath, allowModelNetwork, refreshOnCreate})`, `getModels`, `getModel` and `registerVirtualModel` (synchronous entry, then `refresh({allowNetwork:false})`) hold. Requests now pass the caller's signal into `lazyStream`; the Apex proxy receiver still guards `prepareRequest -> getAuth`. `getProviderAuthStatus` reports a stored but unresolvable credential as unconfigured. pi-ai's `getSupportedThinkingLevels` is unchanged, so `levelsOf` still matches it.
+- `Settings.retry` (`RetrySettingsSchema`) and `SettingsManager.applyOverrides` are unchanged. `showCacheMissNotices` became `notices.*` and `enableInstallTelemetry` was removed; Apex sets neither.
+- Compaction and branch-summary entries still carry usage without a model, and summaries still run on the session model (routed through a virtual model first, as in 1.4.0). `CompactionPreparation.settings.reserveTokens` is still passed.
+- Resume and `/tree` still replay every tool-loadout system message on the branch (`getBranch()`, before the `session_tree` event). New: `_restoredToolNames` makes `setActiveToolsByName` drop pending restored tools only when it deactivates one of them, and `_applyToolLoadout` keeps the current order of tools that stay active and appends new ones. Apex registers no late (MCP) tools, so neither changes the plan manager or the tree reset.
+- `_prepareRun` keeps its order. `emitBeforeAgentStart` now receives `_currentBaseSystemPromptOptions()`, which sets `options.model` to the model of the next request; the phase 2 and 3 micro mirrors call it too. The agent loop still declares tool deltas before each request (`declareToolChanges`).
+- `DefaultResourceLoader.reload()` still resolves packages before the `no*` flags. The 41 `pi.on` subscriptions and every event/result declaration are unchanged; `appendUsage`, `registerPendingNamespace`/`getPendingNamespaces` and `ToolInfo.outputSchema` are additive. The package entry point (`dist/index.js`, `bin.pi` `dist/bundle/cli.js`) still resolves through `resolvePi()`.
+- Apex's runtime `dependencies` still contain no host-provided package. Pi's tool argument validation moved from `typebox` to the new `@earendil-works/pi-schema`.
+
+Changes Apex adapts to:
+
+- `codemode` no longer lists script-callable tools in its own description. A `codemode` system prompt section, written at `before_agent_start` while codemode is active, lists namespaces and tools by exposure (deferred tools by namespace only), so loading a tool through `tool_search` leaves it unchanged. `tests/context-lazy.test.mjs` checks that section. With `models:false` the description still offers no `models` API. The default `codemode.inlineBudget` is now 0 (was 3000); Apex fixtures pin 3000.
+- The edit tool computes its diff (now windowed around the replacements instead of whole-file) before `ops.writeFile`. The correction pre-check still stops at the writer, but it pays for that diff; the timing assertion against d0c6d2b was removed because no public seam skips it.
+- Bash/PowerShell `structuredContent` may carry `full_output_error` when truncated output could not be saved. `shapeToolResult` accepts it as part of the native shell schema; before, such a result went unshaped.
+
+Eval-visible shifts that invalidate 1.4.0 baselines rather than break Apex: the system prompt gains a `model` section (after skills, before cwd) naming the model of the next request; `cacheWarming` defaults to `idle` (was `streaming`), so stock sessions without `off` write extra `cache_warm` usage entries (Apex's own sessions and fixtures pin `off`); edits keep the line endings of untouched lines in mixed-EOL files; `find` anchors path patterns at the search directory and limits below 1 mean 1; `grep` reports its limit only when a further match is proven; a prompt sent while another starts in the same tick is queued by `streamingBehavior` instead of failing; print mode subscribes to JSON events before `session_start` handlers run.
 
 ### Pi 1.4.0 upgrade (from 1.3.0)
 
@@ -63,7 +85,7 @@ grep uses ripgrep, find uses fd/fdfind, and ls uses filesystem APIs. The brief's
 
 Use named before_agent_start sections and promptGuidelines for later Apex prompts, preserving Pi tool guidance, skills and project context. Do not replace the complete system prompt or use a custom SYSTEM.md during the Phase 0 control runs. All supplied prompts are copied under prompts/ but excluded from the Pi manifest and launcher.
 
-Verified seams include agent_before_settle/agent_settled, structuredContent/outputSchema, withFileMutationQueue, registerVirtualModel, codemode/deferred exposure and tool_search. The mutation queue is process-local. tool_result content replacement without structuredContent drops the old structured value; keep both shapes coherent. compaction.modelOverrides keys are exact provider/model strings, not globs and not summary-model selection. cacheWarming defaults to streaming and can emit additive standalone usage entries.
+Verified seams include agent_before_settle/agent_settled, structuredContent/outputSchema, withFileMutationQueue, registerVirtualModel, codemode/deferred exposure and tool_search. The mutation queue is process-local. tool_result content replacement without structuredContent drops the old structured value; keep both shapes coherent. compaction.modelOverrides keys are exact provider/model strings, not globs and not summary-model selection. cacheWarming defaults to idle (streaming before Pi 1.10.0) and can emit additive standalone usage entries.
 
 The audit distinguishes extension events from public JSON/RPC wire events. message_end is authoritative; streamed snapshots are not additional billable calls. agent_settled is the final public boundary. Cache-warm, summary and nested tool usage must be included when reported. Reasoning is a subset of output and must not be billed twice. Missing provider reasoning breakdown remains unknown.
 
@@ -196,7 +218,7 @@ The optimizations recorded in `DECISIONS.md` (performance pass) rest on these so
 - **Checkpoint stat cache:** Bun's bigint `lstat`/`fstat` expose `dev`, `ino`, `mtimeNs` and `ctimeNs`. A filesystem reporting `ino` 0 rewrites the whole mirror every snapshot. The cache stays off on win32.
 - **Git index stat data on Windows:** Git for Windows records ctime as the file's creation time and fills dev, ino, uid and gid itself, so Bun's `lstat` never matches an index entry. A test that forges an entry must keep Git's own stat fields; `features-checkpoints-io` changes only the size, which Git zeroes on a racily clean entry, and the blob.
 - **Shadow auto maintenance:** after a commit, Git 2.4x runs `gc --auto`, while Git for Windows 2.56 runs a geometric repack, which packs loose objects and prunes nothing. `FOREGROUND_GC` keeps either inside the job (the trace shows `maintenance run --auto --no-detach`). The auto-gc test pins the gc task through its own Git wrapper.
-- **Pi's edit dry run calls `ops.writeFile` only after every edit has matched**, and writer errors are not wrapped. The correction pre-check stops at the writer with a private sentinel (`core-control`).
+- **Pi's edit dry run calls `ops.writeFile` only after every edit has matched**, and writer errors are not wrapped. The correction pre-check stops at the writer with a private sentinel (`core-control`). Since Pi 1.10.0 the edit diff is computed before the writer, so the pre-check no longer skips it.
 - **Read results always carry `structuredContent`** (Pi `read.js` `toReadOutput`, Apex `efficientRead`), so `shapeToolResult` never shapes them. `selectText`'s incremental fit assumes `render()` emits newline-free elements ending in the pointer, and ASCII digits in gap markers (`context-shaping`).
 - **Marked 18.0.11:** tokens without `text` (list, table, hr, space, def) are built from their `raw` alone, and inline state flows only forward. Streaming reuse keys on type, raw and text, and any change in the reference-link map rebuilds everything. Do not add suffix lexing. `appendTokens` must stay stateless between top-level tokens. Click handlers must read their strings from the DOM, never capture token strings, which are slices of the paint's whole source. After any Marked upgrade, rerun `dashboard-content`.
 - **Dashboard details column:** `infoSnapshot()` must list every input `renderInfo`/`renderUsage` reads. Objects compared by identity must be replaced, never mutated in place.

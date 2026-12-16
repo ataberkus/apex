@@ -8,7 +8,8 @@ import {truncateHead, truncateTail, withFileMutationQueue} from '@earendil-works
 
 const bytes = text => Buffer.byteLength(text, 'utf8');
 const lineCount = text => text ? text.split('\n').length - Number(text.endsWith('\n')) : 0;
-const shellFields = new Set(['output', 'truncated', 'full_output_path', 'exit_code', 'wall_time_seconds']);
+// Pi 1.10.0 adds full_output_error when truncated output could not be saved to its temp file.
+const shellFields = new Set(['output', 'truncated', 'full_output_path', 'full_output_error', 'exit_code', 'wall_time_seconds']);
 
 function nativeShellSchema(event) {
   const value = event.structuredContent;
@@ -17,7 +18,8 @@ function nativeShellSchema(event) {
     Object.keys(value).every(key => shellFields.has(key)) &&
     typeof value.output === 'string' && typeof value.truncated === 'boolean' &&
     Number.isFinite(value.exit_code) && Number.isFinite(value.wall_time_seconds) &&
-    (value.full_output_path === undefined || typeof value.full_output_path === 'string');
+    (value.full_output_path === undefined || typeof value.full_output_path === 'string') &&
+    (value.full_output_error === undefined || typeof value.full_output_error === 'string');
 }
 
 const diagnostic = /\b(?:error|fail(?:ed|ure)?|assertionerror|exception|fatal|traceback)\b|^E\s|^not ok\b|^npm (?:ERR!|error\b)|:\d+(?::\d+)?[: ]/i;

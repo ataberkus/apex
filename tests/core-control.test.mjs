@@ -480,7 +480,7 @@ test('edit precondition gives the d0c6d2b results and normalized input for seede
   assert.ok(blocked > 50 && accepted > 50, `blocked ${blocked}, accepted ${accepted}`);
 });
 
-test('edit precondition stops at the native writer, skipping whole-file diff work, without writing', async t => {
+test('edit precondition stops at the native writer without writing', async t => {
   const cwd = await fixture(t);
   const {correctToolCall} = await moduleApi();
   const file = path.join(cwd, 'large.js');
@@ -490,23 +490,10 @@ test('edit precondition stops at the native writer, skipping whole-file diff wor
   const block = lines.slice(450, 850).join('\n');
   const edits = [{oldText: block, newText: block.replace(/compute/g, 'calc').replace(/line/g, 'L')}];
   const before = await stat(file);
-  const reference = await import('./fixtures/core-control-d0c6d2b.mjs');
-  const times = [], referenceTimes = [];
-  // Interleaved with d0c6d2b's pre-check, which still computes Pi's two whole-file diffs, so a loaded machine slows both.
-  for (let i = 0; i < 7; i++) {
-    const event = call('edit', {path: 'large.js', edits});
-    let started = performance.now();
-    assert.equal(await correctToolCall(event, {cwd}), undefined);
-    times.push(performance.now() - started);
-    assert.deepEqual(event.input, {path: file, edits});
-    started = performance.now();
-    assert.equal(await reference.correctToolCall(call('edit', {path: 'large.js', edits}), {cwd}), undefined);
-    referenceTimes.push(performance.now() - started);
-  }
-  // Idle, the diffs cost 60-100 ms per pre-check and matching alone 1-2.5 ms (Linux and Windows). A fixed 25 ms bound
-  // failed under the full Windows suite on two vCPUs (39 ms median); a pre-check that diffed again would match the reference.
-  const median = values => values.sort((a, b) => a - b)[3];
-  assert.ok(median(times) * 3 < median(referenceTimes), `median pre-check ${median(times).toFixed(1)} ms, d0c6d2b ${median(referenceTimes).toFixed(1)} ms`);
+  // Pi 1.10.0 computes its (windowed) edit diff before the writer, so the pre-check no longer skips diff work.
+  const event = call('edit', {path: 'large.js', edits});
+  assert.equal(await correctToolCall(event, {cwd}), undefined);
+  assert.deepEqual(event.input, {path: file, edits});
   const after = await stat(file);
   assert.equal(await readFile(file, 'utf8'), original);
   assert.equal(after.mtimeMs, before.mtimeMs);

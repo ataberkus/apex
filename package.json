@@ -28,7 +28,7 @@
     "@earendil-works/pi-coding-agent": "*"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.4.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
     "electron": "44.5.1",
     "jsdom": "21.1.2"
   },

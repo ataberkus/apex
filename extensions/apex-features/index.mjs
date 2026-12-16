@@ -11,7 +11,7 @@ const reason=error=>String(error?.message??error).slice(0,1000);
 const notify=(ctx,message,level='info')=>{if(typeof ctx.ui?.notify==='function')ctx.ui.notify(message,level);};
 const tokensText=n=>n>=1000&&n%1000===0?`${n/1000}k`:String(n);
 const latest=(branch,type)=>{let value;for(const entry of branch){if(entry.type==='custom'&&entry.customType===type)value=entry.data;else if(entry.type==='compaction'&&entry.details?.apexState?.[type])value=entry.details.apexState[type];}return value;};
-// Message entries of the active branch: the source Pi 1.4.0 replays tool loadouts from on resume and /tree.
+// Message entries of the active branch: the source Pi 1.10.0 replays tool loadouts from on resume and /tree.
 const branchMessages=ctx=>ctx.sessionManager.getBranch?.().flatMap(entry=>entry.type==='message'?[entry.message]:[]);
 // Stand-ins for a safeguard that could not start, so the hooks' ordinary paths stay fail-closed: a rejected capture blocks the
 // mutation, closeTurn never finishes what was not captured, and /undo and /plan save report the setup error.
@@ -44,7 +44,7 @@ export function createApexFeatures({policy=runtimePolicy(),checkpointFactory,saf
   const initialize=async(_event,ctx)=>{
    await checkpoints?.shutdown();releaseMode();
    // Tree navigation has already moved the branch. Do not append old plan state into it.
-   // Pi 1.4 restores the target branch's recorded loadout first; only undo our read-only loadout when
+   // Pi 1.10.0 restores the target branch's recorded loadout first; only undo our read-only loadout when
    // the target declares none, so Pi left it in place.
    if(plan?.isActive()&&baseTools&&!workflows.recordedToolNames(branchMessages(ctx)))pi.setActiveTools(baseTools);
    checkpoints=plan=learnings=safety=workflows=accounting=summarizer=undefined;turnId=undefined;captured=false;
