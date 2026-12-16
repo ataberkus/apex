@@ -44,7 +44,7 @@ test('✨ enhance passes the clipped conversation tail and the image count at th
       .map((message, i) => JSON.stringify({type: 'message', id: `m${i}`, message})).join('\n') + '\n');
     const {id} = JSON.parse((await post('/api/start', {cwd, file, model: 'sol', thinking: 'high'})).text);
     const enhance = async (text, images) => {
-      const started = await post('/api/enhance', {id, text, images});
+      const started = await post('/api/enhance', {id, text, images, mode: 'full'});
       if (started.status !== 202) return {status: started.status, ...JSON.parse(started.text)};
       for (;;) {
         const job = JSON.parse((await call(port, {path: '/api/enhance?id=' + JSON.parse(started.text).id, headers: {cookie}})).text);

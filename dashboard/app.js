@@ -21,8 +21,9 @@ let tools = new Map(), toolArgs = new Map(), view = newView(), seen = stored('se
 const drafts = new Map(), pendingRender = new Map();
 let markdownTimer = 0;
 const sessionDraft = id => { if (!drafts.has(id)) drafts.set(id, {message: '', images: [], reading: 0, sending: false, error: ''}); return drafts.get(id); };
-const enhance = new Map(); // session id → {id, original, model, step} while a run is active
-const enhanced = new Map(); // session id → {original, text}: a result that finished while another session was open
+const enhance = new Map(); // session id → {id, original, mode, model, step} while a run is active
+const enhanced = new Map(); // session id → {original, text, mode}: a result that finished while another session was open
+const enhanceModeLabel = mode => [...$('enhance-mode').options].find(o => o.value === mode)?.textContent ?? mode;
 const enhanceBlocked = text => !text.trim() || /^[/!]/.test(text.trim());
 const modelLabel = id => state.models.find(m => m.id === id)?.label ?? id ?? '';
 
@@ -563,7 +564,7 @@ function select(s) {
   }
   $('box').focus();
   const result = enhanced.get(s.id);
-  if (result) { enhanced.delete(s.id); applyEnhanced(s.id, result.original, result.text); } // through the undo stack and the toast
+  if (result) { enhanced.delete(s.id); applyEnhanced(s.id, result.original, result.text, result.mode); } // through the undo stack and the toast, with the mode it ran in
 }
 
 const add = (cls, text) => { const e = el('div', cls, text); $('log').append(e); return e; };
@@ -1012,10 +1013,11 @@ function syncComposer() {
   $('enhance').textContent = enhancing ? '✕' : '✨';
   $('enhance').setAttribute('aria-label', enhancing ? 'Cancel enhance' : 'Enhance prompt');
   $('enhance').title = enhancing ? 'Stop enhancing (Ctrl+Shift+E)' : 'Rewrite this draft with project context (Ctrl+Shift+E)';
+  $('enhance-mode').disabled = !ready; // a running enhance keeps the mode it started with
   $('send').textContent = draft?.sending ? 'Sending…' : sel?.status === 'running' ? 'Steer' : 'Send';
   $('queue-send').hidden = sel?.status !== 'running'; $('queue-send').disabled = $('send').disabled;
   $('attachment-hint').textContent = !sel ? 'Open a session to attach images.' : !vision ? `${routeWords(sel, false)} ${sel.model === PAIR ? 'accept' : 'accepts'} text only, so images are unavailable.` : IMAGE_HELP + ' Paste or drop images here.';
-  const status = enhancing ? `Enhancing with ${enhancing.model} · ${enhancing.step || 'starting'}…` : draft?.reading ? 'Preparing images…' : draft?.images.length ? `${draft.images.length} image${draft.images.length === 1 ? '' : 's'} attached.` : '';
+  const status = enhancing ? `Enhancing (${enhanceModeLabel(enhancing.mode)}) with ${enhancing.model} · ${enhancing.step || 'starting'}…` : draft?.reading ? 'Preparing images…' : draft?.images.length ? `${draft.images.length} image${draft.images.length === 1 ? '' : 's'} attached.` : '';
   $('attachment-status').textContent = status; $('attachment-status').hidden = !status;
   $('composer-error').textContent = draft?.error || ''; $('composer-error').hidden = !draft?.error;
   renderRoute();
@@ -1083,12 +1085,15 @@ function replaceDraft(text) {
   box.selectionStart = box.selectionEnd = box.value.length;
   sessionDraft(sel.id).message = box.value; syncComposer();
 }
-function applyEnhanced(id, original, text) {
-  if (sel?.id !== id) { enhanced.set(id, {original, text}); return; }
+function applyEnhanced(id, original, text, mode) {
+  if (sel?.id !== id) { enhanced.set(id, {original, text, mode}); return; }
+  const label = enhanceModeLabel(mode);
+  // The mode kept the draft as it was: nothing to replace.
+  if (text.trim() === original.trim()) return toast(`${label}: the prompt needs no changes`);
   // The draft changed meanwhile: offer the result instead of overwriting.
-  if ($('box').value !== original) return toast('Enhanced prompt ready', {label: 'Use enhanced prompt', run: () => { if (sel?.id === id) replaceDraft(text); }});
+  if ($('box').value !== original) return toast(`Enhanced prompt ready (${label})`, {label: 'Use enhanced prompt', run: () => { if (sel?.id === id) replaceDraft(text); }});
   replaceDraft(text);
-  toast('Prompt enhanced', {label: 'Undo', run: () => { if (sel?.id === id) replaceDraft(original); }});
+  toast(`Prompt enhanced (${label})`, {label: 'Undo', run: () => { if (sel?.id === id) replaceDraft(original); }});
 }
 function enhanceFailed(id, job, message) {
   if (enhance.get(id) !== job) return;
@@ -1103,23 +1108,27 @@ async function pollEnhance(id, job) {
   if (r.status === 'running') { job.step = r.step; if (sel?.id === id) syncComposer(); setTimeout(() => pollEnhance(id, job), 500); return; }
   if (r.status === 'error') return enhanceFailed(id, job, r.error || 'Enhance failed.');
   enhance.delete(id); if (sel?.id === id) syncComposer();
-  if (r.status === 'done') applyEnhanced(id, job.original, r.text);
+  if (r.status === 'done') applyEnhanced(id, job.original, r.text, job.mode);
 }
 async function toggleEnhance() {
   if (!sel) return;
   const id = sel.id, running = enhance.get(id);
   if (running) { enhance.delete(id); if (running.id) post('/api/enhance/stop', {id: running.id}).catch(() => {}); syncComposer(); return; } // cancelling is silent
   if ($('enhance').disabled) return;
-  const job = {id: null, original: $('box').value, model: modelLabel(sel.model), step: ''};
+  // The mode is fixed here: changing the selection later affects only the next run.
+  const job = {id: null, original: $('box').value, mode: $('enhance-mode').value, model: modelLabel(sel.model), step: ''};
   enhance.set(id, job); sessionDraft(id).error = ''; syncComposer();
   let r;
-  try { r = await post('/api/enhance', {id, text: job.original, images: sessionDraft(id).images.length}); } // the count only: images aren't sent
+  try { r = await post('/api/enhance', {id, text: job.original, images: sessionDraft(id).images.length, mode: job.mode}); } // the count only: images aren't sent
   catch (error) { return enhanceFailed(id, job, error.message); }
   if (enhance.get(id) !== job) { post('/api/enhance/stop', {id: r.id}).catch(() => {}); return; } // cancelled while starting
   Object.assign(job, {id: r.id, model: r.model}); if (sel?.id === id) syncComposer();
   pollEnhance(id, job);
 }
 $('enhance').onclick = toggleEnhance;
+// The selection is per browser, like favorites; an unknown stored value leaves the page's default selected.
+try { if ([...$('enhance-mode').options].some(o => o.value === localStorage.enhanceMode)) $('enhance-mode').value = localStorage.enhanceMode; } catch { /* without storage the default stays */ }
+$('enhance-mode').onchange = () => { try { localStorage.enhanceMode = $('enhance-mode').value; } catch { /* remembered choices are a convenience */ } };
 let dragDepth = 0;
 const draggingFiles = e => [...(e.dataTransfer?.types ?? [])].includes('Files');
 $('chat').ondragenter = e => { if (draggingFiles(e)) { e.preventDefault(); dragDepth++; if (canCompose() && acceptsImages()) $('form').classList.add('dropping'); } };

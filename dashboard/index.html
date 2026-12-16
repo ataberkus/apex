@@ -61,6 +61,16 @@
       <textarea id="box" rows="3" placeholder="Message the agent. Type / for commands. Enter sends, Alt+Enter queues while running, Shift+Enter adds a line." aria-label="Message" aria-describedby="attachment-hint" disabled></textarea>
       <button class="btn" id="queue-send" type="submit" value="followUp" title="Send after the agent finishes (Alt+Enter)" hidden disabled>Add to queue</button>
       <button class="btn primary" id="send" type="submit" disabled>Send</button>
+        <select id="enhance-mode" aria-label="Enhance mode" title="Mode for the next prompt enhancement" disabled>
+          <option value="fast" title="Fill essential gaps without adding features.">Fast</option>
+          <option value="full" title="Cover the whole workflow, including affected callers and error recovery." selected>Full</option>
+          <option value="max" title="Go beyond Full with distinctive features and tougher quality checks, within your scope.">Max</option>
+          <option value="video" title="Plan a code-driven film or animation with consistent art direction, timed shots and motion.">Video</option>
+          <option value="design" title="Shape a web or mobile interface around a clear visual hierarchy and accessible interactions.">Design</option>
+          <option value="game" title="Build an original game around a decision that rewards practice.">Game</option>
+          <option value="polish" title="Smooth out a rough edge in existing work while keeping its identity and behaviour.">Polish</option>
+          <option value="3d" title="Plan a model, scene or interactive 3D experience that holds up from multiple angles.">3D</option>
+        </select>
     </div>
     <div class="composer-tools">
       <div id="route" class="route" role="group" aria-label="Models for this session"></div>

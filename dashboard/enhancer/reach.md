@@ -1,0 +1,6 @@
+## Reach: every place it belongs
+For a change that may reach several places, identify the relevant **Surfaces**. Name each independent entry point with its confirmed wiring file. Group callers that inherit the same behaviour; don't prescribe edits to every consumer. A named symptom is not a scope limit; “only here” is.
+- **Sibling inventory**: for a peer or a gap in one place, search the closest sibling's identifier across the repository, including native clients. Distinguish shared paths from duplicated declarations, overrides, registrations, string keys and generated outputs. Include real wiring points, not incidental mentions. When only one part of a contract changes, keep unrelated behaviour intact.
+- **No escape hatches**: keep all required surfaces. Report any native client written but not compiled here. Name a real external blocker instead of asking for a stub.
+- **Capacity**: if adding an entry could crowd a list, grid or toolbar, count existing entries and give the constraint.
+- **Layout facts**: when fit matters, give the actual container and known dimensions. For phone UI, keep actions and state usable without overflow at about 360 px wide and 600 px high, with touch targets of at least 44 px. Leave the arrangement open.
