@@ -2,41 +2,46 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <title>Apex</title>
 <link rel="stylesheet" href="/app.css">
 <script>try{var theme=JSON.parse(localStorage.theme||'"dark"')}catch(e){theme='dark'}if(theme!=='system')document.documentElement.setAttribute('data-theme',theme)</script>
 </head>
 <body data-pane="side">
-<a class="skip" href="#box">Skip to message box</a>
+<a class="skip" id="skip" href="#log">Skip to conversation</a>
+<a class="skip" id="skip-asks" href="#asks" hidden>Skip to pending decisions</a>
 
 <nav id="side" aria-label="Workspaces and sessions">
   <header class="brand">
-    <h1>Apex</h1>
-    <button class="ghost" id="addws" type="button">Add workspace</button>
+    <h1><svg viewBox="0 0 32 28" aria-hidden="true"><path fill="var(--plan)" d="M0 27 15 1h5L5 27z"/><path fill="var(--build)" d="m11 27 10-17 10 17h-6l-4-7-4 7z"/></svg>Apex</h1>
+    <button class="ghost" id="addws" type="button"><span aria-hidden="true">+</span> Add workspace</button>
   </header>
-  <section class="account" id="accounts" aria-label="Model logins"><small>Checking saved logins…</small></section>
-  <section id="queue" class="queue" aria-labelledby="queue-h" hidden>
-    <h2 id="queue-h">Needs you <span id="queue-n"></span></h2>
-    <div id="queue-list"></div>
-  </section>
-  <div id="groups"></div>
-  <footer id="subscription-usage" class="usage-summary"></footer>
-  <label class="theme-row">Theme<select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Same as browser</option></select></label>
-  <section class="update-row" id="update" aria-label="Apex updates">
-    <div class="update-head"><span id="update-version">Apex</span><button class="ghost" id="update-check" type="button">Check for updates</button></div>
-    <p id="update-hint" class="update-hint" hidden></p>
-    <div id="update-status" class="update-status" role="status"></div>
-    <p id="update-error" class="note" role="alert" hidden></p>
-  </section>
+  <div class="sessions">
+    <section id="queue" class="queue" aria-labelledby="queue-h" hidden>
+      <h2 id="queue-h">Needs you <span id="queue-n"></span></h2>
+      <div id="queue-list"></div>
+    </section>
+    <div id="groups"></div>
+  </div>
+  <div class="preferences">
+    <section class="account" id="accounts" aria-label="Model logins"><small>Checking saved logins…</small></section>
+    <footer id="subscription-usage" class="usage-summary"></footer>
+    <label class="theme-row">Theme<select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Same as browser</option></select></label>
+    <section class="update-row" id="update" aria-label="Apex updates">
+      <div class="update-head"><span id="update-version">Apex</span><button class="ghost" id="update-check" type="button">Check for updates</button></div>
+      <p id="update-hint" class="update-hint" hidden></p>
+      <div id="update-status" class="update-status" role="status"></div>
+      <p id="update-error" class="note" role="alert" hidden></p>
+    </section>
+  </div>
 </nav>
 
 <main id="chat" aria-label="Conversation">
-  <header class="bar">
+  <header class="bar" id="session-bar" hidden>
     <div class="who">
-      <h2 id="title">Pick a session</h2>
-      <p id="where"></p>
+      <div class="session-heading"><h2 id="title"></h2><span id="session-status"></span></div>
+      <p id="where" class="path"></p>
       <p id="usage" class="usage" hidden></p>
     </div>
     <div class="actions">
@@ -50,17 +55,25 @@
     <span id="login-needed-text">Sign in to send messages. Your login is saved for future sessions.</span>
     <button class="btn primary" id="login-needed-button" type="button">Sign in</button>
   </section>
-  <div id="log" role="log" aria-live="polite" tabindex="0"></div>
+  <div id="log" role="log" aria-label="Conversation history" aria-live="polite" tabindex="0">
+    <div class="blank" id="startup"><h3>Opening Apex</h3><p>Loading workspaces and sessions…</p></div>
+  </div>
   <section id="queued" aria-label="Queued messages" aria-live="polite" tabindex="0" hidden></section>
-  <div id="asks" aria-live="assertive"></div>
-  <form id="form" autocomplete="off">
+  <div id="asks" role="region" aria-label="Pending decisions" aria-live="assertive" tabindex="0"></div>
+  <form id="form" aria-label="Message composer" autocomplete="off" hidden>
     <ul id="slash" role="listbox" aria-label="Commands" hidden></ul>
     <input id="image-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden disabled>
+    <div id="route" class="route" role="group" aria-label="Models for this session"></div>
     <div id="attachments" class="attachment-list" role="list" aria-label="Images to send" hidden></div>
     <div class="composer-row">
-      <textarea id="box" rows="3" placeholder="Message the agent. Type / for commands. Enter sends, Alt+Enter queues while running, Shift+Enter adds a line." aria-label="Message" aria-describedby="attachment-hint" disabled></textarea>
-      <button class="btn" id="queue-send" type="submit" value="followUp" title="Send after the agent finishes (Alt+Enter)" hidden disabled>Add to queue</button>
-      <button class="btn primary" id="send" type="submit" disabled>Send</button>
+      <textarea id="box" rows="2" placeholder="Describe a task or type / for commands" aria-label="Message" aria-describedby="delivery attachment-hint" aria-controls="slash" aria-autocomplete="list" disabled></textarea>
+      <div class="composer-actions">
+        <button class="ghost" id="attach" type="button" aria-label="Add images" aria-describedby="attachment-hint" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 18 5-4 3 2 5-6 4 5"/></svg><span>Images</span>
+        </button>
+        <button class="ghost" id="enhance" type="button" aria-label="Enhance prompt" aria-keyshortcuts="Control+Shift+E" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4M13 20h8"/></svg><span id="enhance-label">Enhance</span>
+        </button>
         <select id="enhance-mode" aria-label="Enhance mode" title="Mode for the next prompt enhancement" disabled>
           <option value="fast" title="Fill essential gaps without adding features.">Fast</option>
           <option value="full" title="Cover the whole workflow, including affected callers and error recovery." selected>Full</option>
@@ -71,11 +84,15 @@
           <option value="polish" title="Smooth out a rough edge in existing work while keeping its identity and behaviour.">Polish</option>
           <option value="3d" title="Plan a model, scene or interactive 3D experience that holds up from multiple angles.">3D</option>
         </select>
+        <div class="send-actions">
+          <button class="btn" id="queue-send" type="submit" value="followUp" title="Queue for the next turn (Alt+Enter)" aria-keyshortcuts="Alt+Enter" aria-describedby="delivery" hidden disabled>Add to queue</button>
+          <button class="btn primary" id="send" type="submit" aria-keyshortcuts="Enter" aria-describedby="delivery" disabled>Send</button>
+        </div>
+      </div>
     </div>
-    <div class="composer-tools">
-      <div id="route" class="route" role="group" aria-label="Models for this session"></div>
-      <button class="btn" id="attach" type="button" aria-describedby="attachment-hint" disabled>Add images</button>
-      <button class="btn enhance-btn" id="enhance" type="button" aria-label="Enhance prompt" title="Rewrite this draft with project context (Ctrl+Shift+E)" disabled>✨</button>
+    <div class="composer-foot">
+      <small id="delivery"><span id="idle-hint"><kbd>Enter</kbd> to send. <kbd>Shift+Enter</kbd> for a new line.</span><span id="running-hint" hidden><kbd>Enter</kbd> steers this turn. <kbd>Alt+Enter</kbd> queues the next.</span></small>
+      <button class="ghost" id="autocompact" type="button" title="Change the autocompact threshold" hidden></button>
     </div>
     <small id="attachment-hint">Open a session to attach images.</small>
     <small id="settings-note" hidden></small>
@@ -91,9 +108,9 @@
     <button role="tab" type="button" id="t-use" aria-selected="false" aria-controls="p-use" tabindex="-1">Usage</button>
     <button role="tab" type="button" id="t-cmd" aria-selected="false" aria-controls="p-cmd" tabindex="-1">Commands</button>
   </div>
-  <section role="tabpanel" id="p-plan" aria-labelledby="t-plan"></section>
-  <section role="tabpanel" id="p-use" aria-labelledby="t-use" hidden></section>
-  <section role="tabpanel" id="p-cmd" aria-labelledby="t-cmd" hidden></section>
+  <section role="tabpanel" id="p-plan" aria-labelledby="t-plan" tabindex="0"></section>
+  <section role="tabpanel" id="p-use" aria-labelledby="t-use" tabindex="0" hidden></section>
+  <section role="tabpanel" id="p-cmd" aria-labelledby="t-cmd" tabindex="0" hidden></section>
 </aside>
 
 <nav id="panes" aria-label="Panels">
@@ -157,12 +174,13 @@
 
 <dialog id="wsdlg" aria-labelledby="wsdlg-h">
   <form id="ws-form" method="dialog">
-    <header><h2 id="wsdlg-h">Add a workspace</h2></header>
+    <header><h2 id="wsdlg-h">Add a workspace</h2><p>Choose the project folder where Apex should read and edit files.</p></header>
     <div class="launch-body">
-      <label class="field">Project folder
-        <input id="wspath" type="text" spellcheck="false" placeholder="C:\Users\you\Documents\GitHub\app" required>
-      </label>
-      <button class="btn" type="button" id="pick">Browse for a folder</button>
+      <label class="field" for="wspath">Project folder</label>
+      <div class="folder-input">
+        <input id="wspath" type="text" spellcheck="false" placeholder="C:\Projects\app" required>
+        <button class="btn" type="button" id="pick">Browse…</button>
+      </div>
     </div>
     <footer>
       <p id="ws-error" class="error" role="alert"></p>

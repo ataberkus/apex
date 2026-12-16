@@ -185,7 +185,7 @@ const shape = log => [...log.children].map(n => n.matches('.activity')
   : [n.className, n.textContent]);
 const EXPECTED = [
   ['activity', 'Thought, read 1 file, ran a command, edited 1 file, searched code+2\u22121',
-    ['ThoughtCheck the config first.', 'Readapp.js', 'Rannpm test', 'Editedchat-content.mjs+2\u22121', 'Searchedthinking_(start|end)', 'Readapp.js'], 1],
+    ['ThoughtCheck the config first.', 'Readapp.js', 'Rannpm test', 'Searchedthinking_(start|end)', 'Readapp.js', 'Editedchat-content.mjs+2\u22121Diff'], 1],
   ['assistant', 'Done.'],
 ];
 

@@ -17,7 +17,7 @@ const limitName = (p, l) => l.label.startsWith(p.label + ' ') ? l.label.slice(p.
 const stored = (key, fallback) => { try { return JSON.parse(localStorage[key]) ?? fallback; } catch { return fallback; } };
 
 let state = {workspaces: [], models: [], groups: []}, stateSig = '', sel = null, source = null, current = null, activity = null;
-let tools = new Map(), toolArgs = new Map(), view = newView(), seen = stored('seen', {}), collapsed = stored('collapsed', {}), asksSig = '';
+let tools = new Map(), toolArgs = new Map(), view = newView(), seen = stored('seen', {}), collapsed = stored('collapsed', {});
 const drafts = new Map(), pendingRender = new Map();
 let markdownTimer = 0;
 const sessionDraft = id => { if (!drafts.has(id)) drafts.set(id, {message: '', images: [], reading: 0, sending: false, error: ''}); return drafts.get(id); };
@@ -86,11 +86,12 @@ function ladder(levels, value, {role, disabled, onpick, compact} = {}) {
     b.style.setProperty?.('--h', 4 + rank(level) * 3.4 + 'px');
     if (!compact) {
       b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(level === value)); b.disabled = Boolean(disabled?.(level));
+      b.tabIndex = level === value ? 0 : -1;
       b.append(el('span', 'rung'), el('span', 'word', level));
       b.onclick = () => onpick(level);
       b.onkeydown = ev => {
         const i = levels.indexOf(level), next = ev.key === 'ArrowRight' || ev.key === 'ArrowUp' ? levels[i + 1] : ev.key === 'ArrowLeft' || ev.key === 'ArrowDown' ? levels[i - 1] : undefined;
-        if (next && !disabled?.(next)) { ev.preventDefault(); onpick(next); box.parentNode?.querySelector('.ladder [aria-checked=true]')?.focus(); }
+        if (next && !disabled?.(next)) { ev.preventDefault(); onpick(next); }
       };
     } else b.append(el('span', 'rung'));
     box.append(b);
@@ -100,8 +101,8 @@ function ladder(levels, value, {role, disabled, onpick, compact} = {}) {
 
 const SLOT_WORDS = {
   single: ['Model', 'Answers every request.'],
-  plan: ['Plan', 'Reads and plans each message you send.'],
-  build: ['Build', 'Takes over after the first successful edit.'],
+  plan: ['Plan', 'Starts each request and makes the first edit.'],
+  build: ['Build', 'Continues after the first successful edit.'],
 };
 // Shared by New session and the in-session dialog. opts: strict() keeps one model at xhigh (eval runs, auto route); allow(model, mode) filters the list.
 const editors = []; // a favorite starred in one list shows in every list
@@ -110,10 +111,16 @@ function createEditor(root, opts) {
   const modes = el('div', 'modes'), slots = el('div', 'slots'), effort = el('div', 'effort'), search = el('input', 'search'), list = el('div', 'models');
   modes.setAttribute('role', 'radiogroup'); modes.setAttribute('aria-label', 'How this session uses models');
   const modeButtons = {};
-  for (const [mode, words, hint] of [['single', 'One model', 'Same model for every step'], ['pair', 'Plan + build', 'A stronger model plans, a cheaper one edits']]) {
+  for (const [mode, words, hint] of [['single', 'One model', 'One model for every step'], ['pair', 'Plan + Build', 'Switch models after the first edit']]) {
     const b = el('button', 'mode'); b.type = 'button'; b.setAttribute('role', 'radio'); b.append(el('b', '', words), el('small', '', hint));
     b.onclick = () => ed.setMode(mode); modeButtons[mode] = b; modes.append(b);
   }
+  modes.onkeydown = ev => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+    ev.preventDefault();
+    const next = modeButtons[ed.route.mode === 'pair' ? 'single' : 'pair'];
+    if (!next.disabled) { next.click(); next.focus(); }
+  };
   search.type = 'search'; search.placeholder = 'Search models'; search.setAttribute('aria-label', 'Search models'); search.autocomplete = 'off';
   search.oninput = () => { ed.query = search.value.trim().toLowerCase(); drawList(); };
   search.onkeydown = ev => {
@@ -155,6 +162,8 @@ function createEditor(root, opts) {
   ed.level = level => { slotValue().thinking = level; ed.render(); ed.onchange?.(); effort.querySelector('[aria-checked=true]')?.focus(); };
   ed.render = () => {
     if (!ed.route) return;
+    const active = document.activeElement;
+    const keepSlot = slots.contains?.(active), keepLevel = effort.contains?.(active);
     const canPair = state.models.some(pairable) && ed.allow?.(null, 'pair') !== false;
     for (const [mode, b] of Object.entries(modeButtons)) { b.setAttribute('aria-checked', String(ed.route.mode === mode)); b.tabIndex = ed.route.mode === mode ? 0 : -1; }
     modeButtons.pair.disabled = !canPair; modeButtons.pair.title = canPair ? '' : 'Plan + build runs signed-in models on native Windows';
@@ -166,7 +175,8 @@ function createEditor(root, opts) {
       const card = el('button', 'slot ' + slot); card.type = 'button'; card.setAttribute('aria-pressed', String(ed.slot === slot));
       card.setAttribute('aria-label', `${role}: ${model?.label ?? value.model} at ${value.thinking} thinking. Change`);
       const top = el('span', 'slot-top'); top.append(el('span', 'role', role), ladder(levelsOf(model), value.thinking, {compact: true, role: slot}), el('span', 'level', value.thinking));
-      card.append(top, el('span', 'name', model?.label ?? value.model ?? 'Choose a model'), el('small', '', hint));
+      const name = el('span', 'name', model?.label ?? value.model ?? 'Choose a model');
+      name.title = name.textContent; card.append(top, name, el('small', '', hint));
       card.onclick = () => { ed.slot = slot; ed.render(); search.focus(); };
       if (slot === 'build') slots.append(el('span', 'then', '→'));
       slots.append(card);
@@ -182,6 +192,8 @@ function createEditor(root, opts) {
       : ed.slot === 'build' ? 'Lower levels edit faster and cost less.' : '';
     if (note) effort.append(el('small', 'effort-note', note));
     drawList();
+    if (keepSlot) slots.querySelector('[aria-pressed=true]')?.focus({preventScroll: true});
+    if (keepLevel) effort.querySelector('[aria-checked=true]')?.focus({preventScroll: true});
   };
   let listSig = '';
   function drawList() {
@@ -336,7 +348,7 @@ function label(s) {
   if (s.status === 'error') return ['error', 'Stopped with an error'];
   if (s.status === 'done') return ['done', 'Ended'];
   if (s.viewOnly) return ['saved', 'Read-only'];
-  if (s.pending.length) return ['asks', 'Asks you'];
+  if (s.pending.length) return ['asks', 'Needs input'];
   if (s.status === 'running') return ['running', 'Working'];
   if (s.settled > (seen[s.id] ?? 0) && s.id !== sel?.id) return ['finished', 'Finished'];
   return ['idle', 'Idle'];
@@ -348,12 +360,14 @@ const dot = kind => { const d = el('span', 'dot st ' + kind); d.setAttribute('ar
 function sessionButton(s, onclick, extra) {
   const b = el('button', 'row'), [kind, words] = label(s);
   b.type = 'button'; b.setAttribute('aria-current', String(s.id === sel?.id));
-  const small = el('small'); small.append(el('span', 'st ' + kind, words), document.createTextNode(extra ?? ', ' + routeWords(s)));
-  b.append(el('b', '', s.title || 'New session'), small); b.onclick = onclick;
+  const small = el('small', 'row-meta'), route = el('span', 'row-model', extra ?? routeWords(s, false));
+  route.title = extra ?? routeWords(s);
+  small.append(el('span', 'st ' + kind, words), route);
+  b.append(el('b', '', s.title || 'New session'), small); b.title = s.title || 'New session'; b.onclick = onclick;
   b.firstChild.prepend(dot(kind));
   // Running time ticks client-side (see the interval at the bottom); state only changes on start/settle.
-  if (s.status === 'running' && s.startedAt) { const t = el('small', 'run', 'Running ' + dur(Date.now() - s.startedAt)); t.dataset.since = s.startedAt; b.append(t); }
-  else if (s.ranMs != null) b.append(el('small', 'run', 'Last run ' + dur(s.ranMs)));
+  if (s.status === 'running' && s.startedAt) { const t = el('span', 'run', dur(Date.now() - s.startedAt)); t.dataset.since = s.startedAt; small.append(t); }
+  else if (s.ranMs != null) { const t = el('span', 'run', dur(s.ranMs)); t.title = 'Last run'; small.append(t); }
   return b;
 }
 
@@ -361,20 +375,20 @@ function sessionButton(s, onclick, extra) {
 // (the file stays), and Delete removes the .jsonl from disk.
 function savedRow(w, s, words, action, endpoint) {
   const line = el('div', 'saved-row'), b = el('button', 'row'); b.type = 'button';
-  const m = el('small'); m.append(el('span', 'st saved', words), document.createTextNode(', ' + ago(s.mtime)));
-  b.append(el('b', '', s.title), m); b.firstChild.prepend(dot('saved'));
+  const m = el('small', 'row-meta'); m.append(el('span', 'st saved', words), el('span', '', ago(s.mtime)));
+  b.append(el('b', '', s.title), m); b.title = s.title; b.firstChild.prepend(dot('saved'));
   if (sel?.viewOnly && sel.file === s.file) b.setAttribute('aria-current', 'true');
   b.onclick = () => select({id: 'saved:' + s.file, cwd: w.path, file: s.file, title: s.title, status: 'saved', pending: [], viewOnly: true});
   const act = el('button', 'ghost more', action); act.type = 'button'; act.title = 'The session stays on disk';
   act.setAttribute('aria-label', `${action} ${s.title}`);
   act.onclick = async () => { await post(endpoint, {file: s.file}).catch(e => alert(e.message)); refresh(); };
-  const del = el('button', 'ghost more', 'Delete'); del.type = 'button'; del.title = 'Removes the transcript from disk';
+  const del = el('button', 'ghost more delete', 'Delete'); del.type = 'button'; del.title = 'Removes the transcript from disk';
   del.setAttribute('aria-label', `Delete ${s.title}`);
   del.onclick = async () => {
     if (!confirm(`Delete “${s.title}”? Its transcript is removed from disk. This cannot be undone.`)) return;
     try { await post('/api/sessions/delete', {file: s.file}); } catch (e) { alert(e.message); return; }
     if (sel?.viewOnly && sel.file === s.file) { // don't keep showing a file that no longer exists
-      sel = null; current = null; activity = null; tools.clear(); toolArgs.clear(); view = newView(); asksSig = '';
+      sel = null; current = null; activity = null; tools.clear(); toolArgs.clear(); view = newView();
       $('log').replaceChildren(); header(); renderAsks(); renderInfo(); blank();
     }
     stateSig = ''; refresh();
@@ -412,8 +426,12 @@ function renderSide() {
   // Narrow screens show one pane and the tab may sit in the background: carry the count to the Sessions tab and the title.
   $('pane-side').textContent = waiting.length ? `Sessions (${waiting.length})` : 'Sessions'; document.title = waiting.length ? `(${waiting.length}) Apex` : 'Apex';
   const list = $('queue-list'); list.replaceChildren();
-  for (const s of waiting) { const b = sessionButton(s, () => select(s), ''); b.querySelector('small').append(document.createTextNode(' in ' + s.ws)); list.append(b); }
-  if (!state.workspaces.length) groups.append(el('p', 'empty', 'No workspaces yet. Add a project folder to start.'));
+  for (const s of waiting) list.append(sessionButton(s, () => select(s), s.ws));
+  if (!state.workspaces.length) {
+    const start = el('div', 'first-workspace');
+    start.append(el('h2', '', 'Add your first workspace'), el('p', '', 'Choose a project folder, then start a session in it.'));
+    groups.append(start);
+  }
   const paths = state.workspaces.map(w => w.path);
   for (const [index, w] of state.workspaces.entries()) {
     const sec = el('section', 'ws'), head = el('div', 'ws-head'), title = el('div', 'ws-title');
@@ -475,7 +493,7 @@ function renderSide() {
     head.append(grip, title, add, more); body.append(small); sec.append(head, menu, body); // the menu stays usable on a collapsed workspace
     for (const s of w.live) body.append(sessionButton(s, () => select(s)));
     for (const s of w.saved) body.append(savedRow(w, s, 'Saved', 'Archive', '/api/sessions/archive'));
-    if (!w.live.length && !w.saved.length) body.append(el('p', 'empty', 'No sessions yet.'));
+    if (!w.live.length && !w.saved.length) body.append(el('p', 'empty', 'Choose New session to set up your models.'));
     if (w.archived.length) {
       const open = archivedOpen.has(w.path), list = el('div'); list.hidden = !open;
       const toggle = el('button', 'ghost more', `Archived (${w.archived.length})`); toggle.type = 'button'; toggle.setAttribute('aria-expanded', String(open));
@@ -501,9 +519,16 @@ function refresh() {
 }
 async function refreshOnce() {
   let data;
-  try { data = await (await fetch('/api/state')).json(); } catch { return; }
+  try { data = await (await fetch('/api/state')).json(); }
+  catch {
+    const startup = $('startup');
+    if (startup) startup.replaceChildren(el('h3', '', 'Waiting for Apex'), el('p', '', 'Could not load workspaces. Retrying the connection…'));
+    return;
+  }
   const sig = JSON.stringify(data);
   if (sig === stateSig) return;
+  const foldersChanged = !sel && (!stateSig || state.workspaces.length !== data.workspaces.length ||
+    state.workspaces.some((w, i) => w.path !== data.workspaces[i].path));
   stateSig = sig; state = data;
   const fresh = state.workspaces.flatMap(w => w.live).find(s => s.id === sel?.id);
   if (fresh) { sel = fresh; seen[sel.id] = sel.settled; localStorage.seen = JSON.stringify(seen); }
@@ -511,20 +536,34 @@ async function refreshOnce() {
   const active = document.activeElement, focusKey = active?.tagName === 'BUTTON' && $('side').contains?.(active) ? sideKey(active) : null;
   renderAuth(); header(); renderSide(); renderAsks(); renderUpdateHint();
   if (focusKey) [...$('side').querySelectorAll('button')].find(b => sideKey(b) === focusKey)?.focus();
-  if (!sel) { $('log').replaceChildren(); blank(); }
+  if (foldersChanged) { $('log').replaceChildren(); blank(); }
 }
 
 function header() {
   const empty = !sel;
-  $('title').textContent = sel?.title || (empty ? 'Pick a session' : 'New session');
-  $('where').textContent = empty ? 'Choose one under Sessions, or start a new one in a workspace.' : `${sel.cwd}, ${label(sel)[1].toLowerCase()}`;
+  $('session-bar').hidden = empty;
+  $('title').title = $('title').textContent = sel?.title || 'New session';
+  $('where').title = $('where').textContent = sel?.cwd ?? '';
+  const [kind, words] = empty ? ['', ''] : label(sel);
+  $('session-status').className = 'st ' + kind; $('session-status').textContent = words;
   const running = sel?.status === 'running', alive = running || sel?.status === 'idle';
   $('stop').hidden = !running; $('end').hidden = !alive; $('resume').hidden = !sel?.viewOnly;
   const auto = Boolean(sel?.autoApprove); // only sessions with the safety feature ask before tool calls
   $('auto').hidden = !alive || !sel.flags?.features?.includes('safety');
   $('auto').textContent = `Auto-approve: ${auto ? 'on' : 'off'}`; $('auto').setAttribute('aria-pressed', String(auto)); $('auto').className = auto ? 'btn auto on' : 'btn auto';
-  $('where').className = empty ? '' : 'path';
+  const compose = canCompose();
+  $('skip').href = compose ? '#box' : '#log';
+  $('skip').textContent = compose ? 'Skip to message box' : 'Skip to conversation';
+  $('send').title = running ? 'Steer the current turn (Enter)' : 'Send message (Enter)';
+  $('queue-send').hidden = !running;
+  $('idle-hint').hidden = running; $('running-hint').hidden = !running;
+  $('box').placeholder = running ? 'Steer this turn or queue a follow-up' : 'Describe a task or type / for commands';
+  const vision = acceptsImages();
+  $('attachment-hint').textContent = !sel ? 'Open a session to attach images.' : !vision ? `${routeWords(sel, false)} ${sel.model === PAIR ? 'accept' : 'accepts'} text only, so images are unavailable.` : IMAGE_HELP + ' Paste or drop images here.';
+  $('attachment-hint').className = vision ? 'sr' : '';
+  $('attach').title = $('attachment-hint').textContent;
   $('form').hidden = empty || Boolean(sel.viewOnly) || !alive; // read-only or ended: no sending, no model changes
+  renderRoute();
   syncComposer();
   renderUsage();
 }
@@ -546,9 +585,10 @@ function renderUsage() { // compact copy of "This session" for the header; refre
 
 function select(s) {
   if (sel) sessionDraft(sel.id).message = $('box').value;
-  sel = s; source?.close(); current = null; activity = null; tools.clear(); toolArgs.clear(); view = newView(); asksSig = '';
+  sel = s; source?.close(); current = null; activity = null; tools.clear(); toolArgs.clear(); view = newView();
+  $('asks').replaceChildren();
   clearTimeout(markdownTimer); markdownTimer = 0; pendingRender.clear();
-  $('box').value = sessionDraft(s.id).message; $('slash').hidden = true; $('toast').hidden = true; renderAttachments(); // a toast's Undo acts on the previous draft
+  $('box').value = sessionDraft(s.id).message; hideSlash(); $('toast').hidden = true; renderAttachments(); // a toast's Undo acts on the previous draft
   if (!s.viewOnly) { seen[s.id] = s.settled ?? 0; localStorage.seen = JSON.stringify(seen); }
   $('log').replaceChildren(); renderQueued(); header(); renderSide(); renderAsks(); renderInfo();
   renderAuth();
@@ -562,12 +602,17 @@ function select(s) {
     source.onmessage = e => { const log = $('log'), stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80; handle(JSON.parse(e.data)); if (stick) log.scrollTop = log.scrollHeight; };
     source.onerror = () => source.close();
   }
-  $('box').focus();
+  (s.pending.length ? $('asks') : canCompose() ? $('box') : $('log')).focus();
   const result = enhanced.get(s.id);
   if (result) { enhanced.delete(s.id); applyEnhanced(s.id, result.original, result.text, result.mode); } // through the undo stack and the toast, with the mode it ran in
 }
 
-const add = (cls, text) => { const e = el('div', cls, text); $('log').append(e); return e; };
+const add = (cls, text) => {
+  const speaker = cls === 'user' ? 'You' : cls === 'assistant' ? 'Apex' : null;
+  const e = el(speaker ? 'article' : 'div', cls, text);
+  if (speaker) e.setAttribute('aria-label', speaker);
+  $('log').append(e); return e;
+};
 // Mid-turn notes (auto-approvals, extension notices) stay inside the running activity group instead of splitting it.
 const aside = (cls, text) => activity ? activity.list.append(el('div', cls, text)) : add(cls, text);
 const text = c => typeof c === 'string' ? c : (c ?? []).filter(p => p.type === 'text').map(p => p.text).join('\n\n');
@@ -582,8 +627,7 @@ function queueRender(node, render) { // streaming deltas repaint at most every 5
   }, 50);
 }
 
-// Activity: thinking and tool calls between two replies share one collapsible group, one row per step.
-// Any other log entry (add) closes the group; live groups show a spinner, the +/- line total and the current step.
+// Keep the trace folded. Successful edits move out to independently reviewable files in the same group.
 const file = a => base(String(a?.path ?? ''));
 const STEPS = { // tool → verb, live verb, target element, target, summary kind
   read: ['Read', 'Reading', 'b', file, 'read'],
@@ -599,9 +643,9 @@ const PHRASES = {thought: () => 'thought', read: n => 'read ' + plural(n, 'file'
   ran: n => n === 1 ? 'ran a command' : `ran ${n} commands`, search: () => 'searched code', list: () => 'listed files', other: n => 'used ' + plural(n, 'tool')};
 function group() {
   if (activity) return activity;
-  const node = el('details', 'activity'), summary = el('summary'), list = el('div', 'steps');
-  node.append(summary, list); $('log').append(node);
-  return activity = {node, summary, list, kinds: new Map(), plus: 0, minus: 0, step: '', stepOf: null, live: true};
+  const node = el('div', 'activity'), trace = el('details', 'trace'), summary = el('summary'), list = el('div', 'steps');
+  trace.append(summary, list); node.append(trace); $('log').append(node);
+  return activity = {node, summary, list, kinds: new Map(), plus: 0, minus: 0, failed: 0, step: '', stepOf: null, live: true};
 }
 function step(kind, key, row) { // files count once per path; every other step counts once
   const g = group(); g.list.append(row);
@@ -613,7 +657,9 @@ function doing(g, label, of) { g.step = label; g.stepOf = of; summarize(g); }
 function done(g, of) { if (g.stepOf === of) doing(g, '', null); }
 function summarize(g) {
   const words = [...g.kinds].map(([kind, keys]) => PHRASES[kind](keys.size)).join(', ') || 'auto-approved a tool call'; // approval before its tool row
-  g.summary.replaceChildren(...(g.live ? [el('span', 'spinner')] : []), el('span', 'what', words[0].toUpperCase() + words.slice(1)),
+  const what = el('span', 'what', words[0].toUpperCase() + words.slice(1)); what.title = what.textContent;
+  g.summary.replaceChildren(...(g.live ? [el('span', 'spinner')] : []), what,
+    ...(g.failed ? [el('span', 'failed', `${g.failed} failed`)] : []),
     ...(g.plus || g.minus ? [statEl(g.plus, g.minus)] : []), ...(g.live && g.step ? [el('span', 'doing', g.step)] : []));
 }
 function settle() { if (activity) { activity.live = false; summarize(activity); activity = null; } }
@@ -630,6 +676,7 @@ function approval(prompt) {
   summary.append(el('span', 'verb', 'Auto-approved'), el('b', 'target', name)); note.append(summary);
   if (shown) note.append(el('pre', '', shown));
   group().list.append(note);
+  summarize(activity);
 }
 
 // One assistant content part, created on first sight and repainted after: streaming, message_end and replay share it.
@@ -669,7 +716,8 @@ function tool(id, name, args) {
 }
 function result(d, r, bad) {
   if (bad) d.classList.add('err');
-  const out = text(r?.content).slice(0, 4000); if (out && !d.querySelector('pre')) d.append(el('pre', '', out));
+  const out = text(r?.content).slice(0, 4000);
+  if (out && !d.querySelector('pre')) { const pre = el('pre', '', out); pre.tabIndex = 0; d.append(pre); }
   const images = Array.isArray(r?.content) ? r.content.filter(p => p.type === 'image') : [];
   if (images.length && !d.querySelector('.message-images')) d.append(renderMessage(el('div'), images));
 }
@@ -695,7 +743,9 @@ function writeRows(content) {
 }
 function diffTable(rows, split) {
   const t = el('table', 'dt'), cell = (cls, txt) => el('td', cls, txt ?? '');
-  const widths = split ? ['56px', '', '56px', ''] : ['56px', '56px', '']; // fixed number gutters, code columns share the rest
+  t.classList.toggle('split', split);
+  t.setAttribute('aria-label', split ? 'Changes side by side, before and after' : 'Changes, old and new line numbers');
+  const widths = split ? ['3.6em', '', '3.6em', ''] : ['3.6em', '3.6em', ''];
   const cols = el('colgroup'); for (const w of widths) { const c = el('col'); if (w) c.style.width = w; cols.append(c); } t.append(cols);
   const push = (cls, cells) => { const tr = el('tr', cls); tr.append(...cells); t.append(tr); };
   const gap = x => { const tr = el('tr', 'gap'), td = cell('', x.label); td.colSpan = split ? 4 : 3; tr.append(td); t.append(tr); };
@@ -722,17 +772,21 @@ const diffStat = rows => [rows.filter(x => x.t === 'add').length, rows.filter(x 
 function diffCard(name, path, rows, args, r) {
   const card = el('div', 'diff'), head = el('div', 'diff-head'), body = el('div', 'diff-body');
   const badge = el('span', 'badge ' + name, name === 'edit' ? 'M' : 'W'); badge.title = name === 'edit' ? 'Modified' : 'Written';
-  const parts = String(path ?? name).split(/[\\/]/).filter(Boolean), file = el('span', 'file', parts.length > 3 ? '.../' + parts.slice(-3).join('/') : parts.join('/'));
-  file.title = path ?? '';
-  const [plus, minus] = diffStat(rows), stat = statEl(plus, minus);
+  const file = el('span', 'file', path || name);
+  body.tabIndex = 0; body.setAttribute('role', 'region'); body.setAttribute('aria-label', `Diff for ${path || name}`);
   const seg = el('span', 'seg'), buttons = {};
-  const draw = () => { body.replaceChildren(diffTable(rows, localStorage.diff === 'split')); for (const mode in buttons) buttons[mode].classList.toggle('on', (localStorage.diff === 'split') === (mode === 'split')); };
+  const draw = () => {
+    const split = localStorage.diff === 'split';
+    body.replaceChildren(diffTable(rows, split));
+    for (const mode in buttons) buttons[mode].setAttribute('aria-pressed', String(split === (mode === 'split')));
+  };
   for (const mode of ['unified', 'split']) { const b = buttons[mode] = el('button', '', mode === 'split' ? 'Split' : 'Unified'); b.type = 'button'; b.onclick = () => { localStorage.diff = mode; draw(); }; seg.append(b); }
-  head.append(badge, file, stat, seg); card.append(head, body); draw();
+  head.append(badge, file, seg); card.append(head, body); draw();
   for (const [title, value] of [['Raw input', JSON.stringify(args, null, 2)], ['Tool output', text(r?.content)]]) {
-    if (!value) continue; const d = el('details', 'raw'); d.append(el('summary', '', title), el('pre', '', value.slice(0, 4000))); card.append(d);
+    if (!value) continue;
+    const d = el('details', 'raw'), pre = el('pre', '', value.slice(0, 4000)); pre.tabIndex = 0;
+    d.append(el('summary', '', title), pre); card.append(d);
   }
-  const seenFile = view.files.get(path) ?? {name, plus: 0, minus: 0}; seenFile.plus += plus; seenFile.minus += minus; if (path) view.files.set(path, seenFile);
   return card;
 }
 
@@ -753,10 +807,22 @@ function finish(id, name, r, bad) {
   if (!bad) learn(name, args, r);
   const rows = bad ? null : name === 'edit' && r?.details?.diff ? parseDiff(r.details.diff) : name === 'write' && typeof args?.content === 'string' ? writeRows(args.content) : null;
   if (rows) {
-    const [plus, minus] = diffStat(rows);
-    row.querySelector('summary').append(statEl(plus, minus)); row.append(diffCard(name, args?.path, rows, args, r));
+    const [plus, minus] = diffStat(rows), path = args?.path;
+    const summary = row.querySelector('summary'); summary.title = path ?? '';
+    summary.append(statEl(plus, minus), el('span', 'review-label', 'Diff'));
+    row.classList.add('change'); row.append(diffCard(name, path, rows, args, r));
+    const focused = document.activeElement === summary;
+    g.node.append(row);
+    if (focused) summary.focus({preventScroll: true});
     g.plus += plus; g.minus += minus;
-  } else result(row, r, bad);
+    if (path) {
+      const previous = view.files.get(path);
+      view.files.set(path, {id, plus: (previous?.plus ?? 0) + plus, minus: (previous?.minus ?? 0) + minus});
+    }
+  } else {
+    if (bad) { g.failed++; row.querySelector('summary').append(el('span', 'failed', 'Failed')); }
+    result(row, r, bad);
+  }
   if (g.stepOf === id) doing(g, '', null); else summarize(g);
 }
 
@@ -773,9 +839,10 @@ function renderQueued(queue = {}, ended = false) {
   panel.replaceChildren(); panel.hidden = !items.length;
   if (!items.length) return;
   const bar = el('div', 'queue-bar'), count = plural(items.length, 'message');
-  items.forEach(([mode, message], i) => {
+  bar.append(el('b', 'queue-count', ended ? `${count} not delivered — session ended` : `${count} queued`));
+  items.forEach(([mode, message]) => {
     const line = el('span', 'queue-text'), actions = el('span', 'queue-actions');
-    if (mode === 'steer') line.append(el('span', 'queue-tag', '[Steer] '));
+    if (mode === 'steer') line.append(el('span', 'sr', '[Steer] '));
     if (imagesOf(sel?.id, message).length) line.append(el('span', 'queue-tag', '[Image] '));
     line.append(message.replace(/\s+/g, ' ').trim()); line.title = message;
     if (!ended) for (const [label, glyph, action] of [...(mode === 'followUp' ? [['Send now', '\u2191', 'now']] : []), ['Edit', '\u270E', 'edit'], ['Remove', '\u2715', 'remove']]) {
@@ -783,7 +850,7 @@ function renderQueued(queue = {}, ended = false) {
       button.setAttribute('aria-label', `${label}: ${message.slice(0, 80)}`); button.onclick = () => rework(mode, message, action);
       actions.append(button);
     }
-    bar.append(el('b', 'queue-count', i ? '' : ended ? `${count} not delivered — session ended` : `${count} queued`), line, actions);
+    bar.append(el('span', 'queue-mode', mode === 'steer' ? 'This turn' : 'Next turn'), line, actions);
   });
   panel.append(bar);
 }
@@ -856,46 +923,78 @@ function handle(r) {
     add(r.code === 0 ? 'note quiet' : 'note', r.code === 0 ? 'Session ended. Pick it under Saved to read it or resume it.' : `The agent stopped (exit ${r.code}).\n${r.stderr}`);
   }
   if (r.type === 'agent_end' || r.type === 'agent_settled') settle();
+  if (r.type === 'agent_settled' || r.type === 'dashboard_exit') {
+    if (view.statuses.delete('apex-pair')) renderRoute();
+  }
   if (r.type === 'agent_start' || r.type === 'agent_settled' || r.type === 'dashboard_exit') { stateSig = ''; refresh(); }
   if (!$('log').children.length && sel) blank();
   queueInfo();
 }
 function blank() {
-  const d = el('div', 'blank'), only = state.workspaces.length === 1 ? state.workspaces[0].path : null;
-  if (sel) d.append(el('h3', '', 'Ready'), el('p', '', 'Describe the task below. Edits appear here as reviewable diffs.'));
-  else d.append(el('h3', '', state.workspaces.length ? 'No session open' : 'Add your first workspace'), el('p', '', state.workspaces.length ? 'Pick a session under Sessions, or start a new one in a workspace.' : 'A workspace is a project folder. Sessions run inside it.'));
-  if (!sel && (only || !state.workspaces.length)) {
-    const b = el('button', 'btn primary', only ? 'New session in ' + base(only) : 'Add workspace'); b.type = 'button';
-    b.onclick = () => only ? openLaunch(only) : $('addws').click(); d.append(b);
+  const d = el('div', 'blank'), workspaces = state.workspaces;
+  const action = (label, onclick) => {
+    const b = el('button', 'btn primary', label); b.type = 'button'; b.onclick = onclick; d.append(b);
+  };
+  if (sel) {
+    const ended = sel.viewOnly || !['idle', 'running'].includes(sel.status);
+    d.append(el('h3', '', ended ? 'No messages in this session' : `Working in ${base(sel.cwd)}`));
+    if (!ended) d.append(el('p', '', 'Describe the change you want. Each edited file will have a diff you can open here.'));
+  } else if (!workspaces.length) {
+    d.append(el('h3', '', 'Add your first workspace'), el('p', '', 'A workspace is a local project folder. Add one to choose your models and start a session.'));
+    action('Add workspace', () => $('addws').click());
+  } else {
+    d.append(el('h3', '', 'Start a session'), el('p', '', 'Choose a workspace for a new task, or open a session from the list to review its changes.'));
+    if (workspaces.length === 1) {
+      action('New session in ' + base(workspaces[0].path), () => openLaunch(workspaces[0].path));
+    } else {
+      const folders = el('select'); folders.setAttribute('aria-label', 'Workspace for new session');
+      for (const w of workspaces) folders.append(el('option', '', w.path));
+      d.append(folders); action('New session', () => openLaunch(folders.value));
+    }
   }
   $('log').append(d);
 }
 
 /* approvals the agent is waiting on */
 function renderAsks() {
-  const pending = sel?.pending ?? [], sig = pending.map(p => p.id).join();
-  if (sig === asksSig) return;
-  asksSig = sig; $('asks').replaceChildren();
-  for (const q of pending) {
+  const pending = sel?.pending ?? [], asks = $('asks');
+  $('skip-asks').hidden = !pending.length;
+  // Polls can add or remove another decision while a reply is being typed.
+  const incoming = new Map(pending.map(q => [String(q.id), q]));
+  for (const box of [...asks.children]) {
+    if (!incoming.delete(box.dataset.request)) box.remove();
+  }
+  for (const q of incoming.values()) {
     const box = el('section', 'ask'), opts = el('div', 'opts');
-    box.setAttribute('aria-label', 'Question from the agent'); box.append(el('h3', '', q.title || 'The agent needs an answer'));
-    const answer = body => post('/api/ui-response', {id: sel.id, requestId: q.id, ...body}).then(() => { stateSig = ''; refresh(); }, e => { add('note', e.message); stateSig = ''; refresh(); });
-    if (q.message) box.append(el('p', '', q.message));
+    box.dataset.request = q.id;
+    const title = q.title || 'The agent needs an answer';
+    box.setAttribute('aria-label', title); box.append(el('h3', '', title));
+    const id = sel.id, failure = el('div', 'note'); failure.setAttribute('role', 'alert');
+    const answer = async body => {
+      const controls = opts.querySelectorAll('button');
+      for (const b of controls) b.disabled = true;
+      try { await post('/api/ui-response', {id, requestId: q.id, ...body}); }
+      catch (e) { failure.textContent = e.message; for (const b of controls) b.disabled = false; }
+      stateSig = ''; refresh();
+    };
+    if (q.message) { const prompt = el('p', '', q.message); prompt.tabIndex = 0; box.append(prompt); }
     if (q.method === 'confirm') {
       const yes = el('button', 'btn primary', 'Allow'), no = el('button', 'btn', 'Deny');
       yes.type = no.type = 'button'; yes.onclick = () => answer({confirmed: true}); no.onclick = () => answer({confirmed: false}); opts.append(yes, no);
       if (q.title === 'Confirm tool action') {
-        const all = el('button', 'btn quiet', 'Allow all in this session'); all.type = 'button'; all.onclick = () => autoApprove(true); opts.append(all);
+        const all = el('button', 'ghost allow-all', 'Allow all in this session'); all.type = 'button';
+        all.title = 'Also approve future tool requests in this session. Catastrophic commands still ask.';
+        all.onclick = () => autoApprove(true); opts.append(all);
       }
     } else if (q.method === 'select') {
       for (const o of q.options ?? []) { const b = el('button', 'btn', typeof o === 'string' ? o : o.label ?? o.value); b.type = 'button'; b.onclick = () => answer({value: typeof o === 'string' ? o : o.value ?? o.label}); opts.append(b); }
       const c = el('button', 'btn quiet', 'Cancel'); c.type = 'button'; c.onclick = () => answer({cancelled: true}); opts.append(c);
     } else {
       const field = q.method === 'editor' ? el('textarea') : el('input'); field.value = q.prefill ?? ''; field.placeholder = q.placeholder ?? ''; field.setAttribute('aria-label', q.title || 'Answer');
-      const ok = el('button', 'btn primary', 'Submit'), c = el('button', 'btn quiet', 'Cancel'); ok.type = c.type = 'button';
+      const ok = el('button', 'btn primary', 'Send answer'), c = el('button', 'btn quiet', 'Cancel'); ok.type = c.type = 'button';
       ok.onclick = () => answer({value: field.value}); c.onclick = () => answer({cancelled: true}); box.append(field); opts.append(ok, c);
     }
-    box.append(opts); $('asks').append(box);
+    box.append(opts, failure); asks.append(box);
   }
 }
 
@@ -915,7 +1014,27 @@ const MARK = {done: '\u2713', in_progress: '\u25B6', dropped: '\u00D7', pending:
 function renderInfo() {
   infoInputs = infoSnapshot();
   const plan = $('p-plan'), use = $('p-use'), cmd = $('p-cmd');
-  plan.replaceChildren(); section(plan, 'Todo');
+  plan.replaceChildren();
+  if (!sel) hint(plan, 'Open a session to review its files, tasks and acceptance criteria.');
+  if (sel) {
+    section(plan, view.files.size ? `Files changed (${view.files.size})` : 'Files changed');
+    if (view.files.size) {
+      const ul = el('ul', 'files');
+      for (const [path, f] of view.files) {
+        const li = el('li'), jump = el('button', 'file-link'), name = el('span', '', path);
+        jump.type = 'button'; jump.title = `Open latest diff for ${path}`;
+        jump.setAttribute('aria-label', `${jump.title}, ${f.plus} added, ${f.minus} removed across all edits`);
+        jump.append(name, statEl(f.plus, f.minus));
+        jump.onclick = () => {
+          const row = tools.get(f.id).row; showPane('chat'); row.open = true;
+          const summary = row.querySelector('summary'); summary.focus(); summary.scrollIntoView({block: 'start'});
+        };
+        li.append(jump); ul.append(li);
+      }
+      plan.append(ul);
+    } else hint(plan, 'No file changes recorded.');
+  }
+  if (sel && (view.todos.size || !sel.viewOnly)) section(plan, 'Tasks');
   if (view.todos.size) {
     const ul = el('ul', 'todo');
     for (const t of view.todos.values()) {
@@ -923,13 +1042,15 @@ function renderInfo() {
       li.append(mark, el('span', '', t.text + (t.reason ? ` (dropped: ${t.reason})` : ''))); ul.append(li);
     }
     plan.append(ul);
-  } else hint(plan, 'No todos yet. The agent fills this in when the Todo list feature is on.');
-  section(plan, 'Acceptance criteria');
-  if (view.contract?.length) { const ul = el('ul', 'todo'); for (const c of view.contract) { const li = el('li'); li.append(el('span', 'mark', '\u25CB'), el('span', '', c.requirement)); ul.append(li); } plan.append(ul); }
-  else hint(plan, 'None set. Turn on Acceptance criteria to track them.');
-  section(plan, 'Files changed');
-  if (view.files.size) { const ul = el('ul', 'files'); for (const [path, f] of view.files) { const li = el('li'), name = el('span', '', path); name.title = path; li.append(name, el('span', f.plus ? 'plus' : '', `+${f.plus}`), el('span', 'minus', `\u2212${f.minus}`)); ul.append(li); } plan.append(ul); }
-  else hint(plan, 'No edits yet.');
+  } else if (sel && !sel.viewOnly) hint(plan, 'Tasks appear here when Apex creates a to-do list.');
+  if (view.contract?.length) {
+    section(plan, 'Acceptance criteria');
+    const ul = el('ul', 'todo');
+    for (const c of view.contract) {
+      const li = el('li'); li.append(el('span', 'mark', '\u25CB'), el('span', '', c.requirement)); ul.append(li);
+    }
+    plan.append(ul);
+  }
   const statuses = [...view.statuses].filter(([key]) => key !== 'apex-pair').map(([, t]) => t); // the route strip shows the pair's phase
   if (statuses.length || view.widgets.size) {
     section(plan, 'From extensions');
@@ -977,7 +1098,8 @@ function renderInfo() {
   if (!view.commands.length) hint(cmd, sel ? 'No commands reported yet.' : 'Open a session to see its commands.');
   for (const c of view.commands) {
     const b = el('button', 'cmdrow'); b.type = 'button'; const name = '/' + c.name.replace(/^\//, '');
-    b.append(el('b', '', name), el('small', '', c.description ?? '')); b.onclick = () => { $('box').value = name + ' '; syncComposer(); $('box').focus(); showPane('chat'); };
+    b.append(el('b', '', name), el('small', '', c.description ?? ''));
+    b.onclick = () => { showPane('chat'); pick(name); };
     cmd.append(b);
   }
 }
@@ -998,6 +1120,7 @@ function showPane(pane) {
   for (const b of document.querySelectorAll('#panes button')) b.setAttribute('aria-current', b.dataset.pane === pane ? 'page' : 'false');
 }
 for (const b of document.querySelectorAll('#panes button')) b.onclick = () => showPane(b.dataset.pane);
+$('skip').onclick = $('skip-asks').onclick = () => showPane('chat');
 
 /* composer: drafts and attachments belong to a session, including during asynchronous reads/sends. */
 const acceptsImages = () => (sel?.input ?? modelById(sel?.model)?.input ?? []).includes('image');
@@ -1010,17 +1133,17 @@ function syncComposer() {
   $('send').disabled = !ready || Boolean(draft?.sending || draft?.reading || enhancing) || (!vision && Boolean(draft?.images.length)) || (!$('box').value.trim() && !draft?.images.length);
   $('attach').disabled = $('image-files').disabled = !ready || !vision || Boolean(draft?.sending || draft?.reading) || (draft?.images.length ?? 0) >= MAX_IMAGES;
   $('enhance').disabled = !enhancing && (!ready || Boolean(draft?.sending || draft?.reading) || enhanceBlocked($('box').value));
-  $('enhance').textContent = enhancing ? '✕' : '✨';
+  $('enhance-label').textContent = enhancing ? 'Cancel' : 'Enhance';
+  $('enhance').setAttribute('aria-pressed', String(Boolean(enhancing)));
   $('enhance').setAttribute('aria-label', enhancing ? 'Cancel enhance' : 'Enhance prompt');
   $('enhance').title = enhancing ? 'Stop enhancing (Ctrl+Shift+E)' : 'Rewrite this draft with project context (Ctrl+Shift+E)';
   $('enhance-mode').disabled = !ready; // a running enhance keeps the mode it started with
-  $('send').textContent = draft?.sending ? 'Sending…' : sel?.status === 'running' ? 'Steer' : 'Send';
-  $('queue-send').hidden = sel?.status !== 'running'; $('queue-send').disabled = $('send').disabled;
-  $('attachment-hint').textContent = !sel ? 'Open a session to attach images.' : !vision ? `${routeWords(sel, false)} ${sel.model === PAIR ? 'accept' : 'accepts'} text only, so images are unavailable.` : IMAGE_HELP + ' Paste or drop images here.';
+  const running = sel?.status === 'running';
+  $('send').textContent = draft?.sending ? 'Sending…' : running ? 'Steer' : 'Send';
+  $('queue-send').disabled = $('send').disabled;
   const status = enhancing ? `Enhancing (${enhanceModeLabel(enhancing.mode)}) with ${enhancing.model} · ${enhancing.step || 'starting'}…` : draft?.reading ? 'Preparing images…' : draft?.images.length ? `${draft.images.length} image${draft.images.length === 1 ? '' : 's'} attached.` : '';
   $('attachment-status').textContent = status; $('attachment-status').hidden = !status;
   $('composer-error').textContent = draft?.error || ''; $('composer-error').hidden = !draft?.error;
-  renderRoute();
 }
 function renderAttachments() {
   const list = $('attachments'), draft = sel ? sessionDraft(sel.id) : null;
@@ -1149,9 +1272,19 @@ const slash = $('slash'); let slashAt = 0;
 function slashMatches() { const m = /^\/(\S*)$/.exec($('box').value); return m ? view.commands.filter(c => c.name.replace(/^\//, '').startsWith(m[1])) : []; }
 function drawSlash() {
   const list = slashMatches(); slash.replaceChildren(); slash.hidden = !list.length; slashAt = Math.min(slashAt, Math.max(0, list.length - 1));
-  list.forEach((c, i) => { const li = el('li'), name = '/' + c.name.replace(/^\//, ''); li.setAttribute('role', 'option'); li.setAttribute('aria-selected', String(i === slashAt)); li.append(el('b', '', name), el('small', '', c.description ?? '')); li.onmousedown = e => { e.preventDefault(); pick(name); }; slash.append(li); });
+  list.forEach((c, i) => {
+    const li = el('li'), name = '/' + c.name.replace(/^\//, ''); li.id = 'command-' + i;
+    li.setAttribute('role', 'option'); li.setAttribute('aria-selected', String(i === slashAt));
+    li.append(el('b', '', name), el('small', '', c.description ?? ''));
+    li.onmousedown = e => { e.preventDefault(); pick(name); }; slash.append(li);
+  });
+  if (list.length) {
+    const option = slash.children[slashAt];
+    $('box').setAttribute('aria-activedescendant', option.id); option.scrollIntoView?.({block: 'nearest'});
+  } else $('box').removeAttribute('aria-activedescendant');
 }
-function pick(name) { $('box').value = name + ' '; slash.hidden = true; syncComposer(); $('box').focus(); }
+function hideSlash() { slash.hidden = true; $('box').removeAttribute('aria-activedescendant'); }
+function pick(name) { $('box').value = name + ' '; hideSlash(); syncComposer(); $('box').focus(); }
 $('box').oninput = () => { if (sel) { const draft = sessionDraft(sel.id); draft.message = $('box').value; draft.error = ''; } slashAt = 0; drawSlash(); syncComposer(); };
 $('box').onkeydown = e => {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); toggleEnhance(); return; }
@@ -1159,7 +1292,7 @@ $('box').onkeydown = e => {
   if (!slash.hidden && list.length) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); slashAt = (slashAt + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length; drawSlash(); return; }
     if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && list.length && $('box').value !== '/' + list[slashAt].name.replace(/^\//, ''))) { e.preventDefault(); pick('/' + list[slashAt].name.replace(/^\//, '')); return; }
-    if (e.key === 'Escape') { slash.hidden = true; return; }
+    if (e.key === 'Escape') { hideSlash(); return; }
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('form').requestSubmit(e.altKey && !$('queue-send').hidden ? $('queue-send') : undefined); }
 };
@@ -1176,7 +1309,7 @@ $('form').onsubmit = async e => {
     }
     await post('/api/send', {id, message: messageText, ...(images.length ? {images} : {}), ...(followUp ? {mode: 'followUp'} : {})});
     draft.message = ''; draft.images = [];
-    if (sel?.id === id) { $('box').value = ''; slash.hidden = true; }
+    if (sel?.id === id) { $('box').value = ''; hideSlash(); }
   } catch (err) { draft.error = err.message; if (sel?.id === id) add('note', err.message); }
   finally { draft.sending = false; if (sel?.id === id) { renderAttachments(); syncComposer(); if (canCompose()) $('box').focus(); } }
   setTimeout(() => { stateSig = ''; refresh(); }, 300);
@@ -1201,32 +1334,38 @@ $('ws-form').onsubmit = async e => {
 
 /* the route strip above the message box, and the dialog that changes a running session's models */
 function renderRoute() {
-  const strip = $('route'); strip.replaceChildren();
+  const strip = $('route'), focused = document.activeElement;
+  const activeSlot = strip.contains?.(focused) ? focused.dataset.slot : null;
+  strip.replaceChildren();
   const alive = sel && ['idle', 'running'].includes(sel.status);
+  const compact = $('autocompact'); compact.hidden = !alive || !compactable(sel);
+  if (!compact.hidden) {
+    const limit = tokenWords(sel.flags.autocompactTokens ?? 300000);
+    compact.textContent = `Autocompact ${limit}`;
+    compact.setAttribute('aria-label', `Autocompact past ${limit} context tokens. Change threshold`);
+  }
   $('settings-note').textContent = sel?.lock ?? ''; $('settings-note').hidden = !sel?.lock;
-  if (!sel) return;
+  if (!alive) return;
   const r = routeOf(sel), status = view.statuses.get('apex-pair') ?? '';
-  const phase = r.mode !== 'pair' ? '' : / building$/.test(status) ? 'build' : status ? 'plan' : '';
+  const phase = sel.status !== 'running' ? '' : r.mode === 'single' ? 'single'
+    : status.endsWith(' building') ? 'build' : / (planning|taking over)$/.test(status) ? 'plan' : '';
   const slots = r.mode === 'pair' ? [['plan', r.plan], ['build', r.build]] : [['single', r]];
   for (const [slot, value] of slots) {
-    const b = el('button', 'chip ' + slot); b.type = 'button'; b.disabled = !alive || Boolean(sel.lock);
-    const role = r.mode === 'pair' ? SLOT_WORDS[slot][0] : '';
-    b.setAttribute('aria-label', `${role ? role + ' model' : 'Model'}: ${modelLabel(value.model)} at ${value.thinking} thinking.${phase === slot ? ' Working now.' : ''} Change models`);
-    if (phase === slot) b.classList.add('now');
-    if (role) b.append(el('span', 'role', role));
-    b.append(el('span', 'name', shortName(value.model)), ladder(levelsOf(modelById(value.model)), value.thinking, {compact: true, role: slot}), el('span', 'level', value.thinking));
-    b.title = sel.lock ?? (phase === slot ? 'Working now. ' : '') + 'Change models';
+    const b = el('button', 'chip ' + slot); b.type = 'button'; b.dataset.slot = slot; b.disabled = Boolean(sel.lock);
+    const role = SLOT_WORDS[slot][0], active = phase === slot;
+    const now = !active ? '' : sel.pending.length ? 'Waiting' : slot === 'plan' && status.endsWith(' taking over') ? 'Taking over' : 'Working';
+    const label = `${role}: ${modelLabel(value.model)} at ${value.thinking} thinking.`;
+    b.title = `${label} ${sel.lock || 'Change models'}`;
+    b.setAttribute('aria-label', `${label} ${now ? now + '. ' : ''}${sel.lock || 'Change models'}`);
+    b.append(el('span', 'role', role), el('span', 'name', shortName(value.model)),
+      ladder(levelsOf(modelById(value.model)), value.thinking, {compact: true, role: slot}), el('span', 'level', value.thinking));
+    if (active) { b.classList.add('now'); b.append(el('span', 'phase', now)); }
     b.onclick = () => openRoute(slot);
-    if (slot === 'build') strip.append(el('span', 'then', '→'));
     strip.append(b);
   }
-  if (compactable(sel)) {
-    const tokens = sel.flags.autocompactTokens ?? 300000, b = el('button', 'chip compactchip'); b.type = 'button'; b.disabled = !alive;
-    b.append(el('span', 'role', 'Autocompact'), el('span', 'name', tokenWords(tokens)));
-    b.setAttribute('aria-label', `Autocompact past ${tokenWords(tokens)} context tokens. Change threshold`); b.title = 'Change the autocompact threshold';
-    b.onclick = () => openRoute('autocompact'); strip.append(b);
-  }
+  if (activeSlot) strip.querySelector(`[data-slot="${activeSlot}"]`)?.focus({preventScroll: true});
 }
+$('autocompact').onclick = () => openRoute('autocompact');
 const routeDialog = $('routedlg');
 const routeEditor = createEditor($('route-editor'), {
   allow: (m, mode) => !m || mode === 'pair' || !sel?.target || pairable(m), // the Windows target stays on signed-in models
@@ -1490,4 +1629,4 @@ $('theme').onchange = () => {
 };
 
 refresh().then(renderInfo); setInterval(refresh, 3000);
-setInterval(() => { for (const t of document.querySelectorAll('[data-since]')) t.textContent = 'Running ' + dur(Date.now() - t.dataset.since); }, 1000);
+setInterval(() => { for (const t of document.querySelectorAll('[data-since]')) t.textContent = dur(Date.now() - t.dataset.since); }, 1000);
