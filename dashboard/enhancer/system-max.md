@@ -5,6 +5,8 @@ Keep full's required outcomes. For a bare product name, develop the experience f
 
 {{product}}
 
+For an open game, look for a standout interaction the setting makes possible. Give a newcomer a clear first choice and a practised player something in the world they can learn to read better. Prefer that depth over extra systems around the game.
+
 For an open product, select a coherent **Feature set**. Use these lenses, not a mandatory outline:
 - **Core**: what must work for the user to finish the main task?
 - **Expected**: what would they miss the second time they use it?

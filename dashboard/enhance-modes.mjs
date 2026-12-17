@@ -1,13 +1,13 @@
-// ✨ enhance modes: the prompt composition of github.com/ataberkus/prompt-enhancer at 747fdc4 (core/enhance.mjs `modes`,
-// `promptMode`, `checks` and the mode briefs). enhancer/*.md are that commit's core/*.md; the only change is principle.md's
-// tool sentence: Pi's read/grep/find/ls instead of read/grep/glob, plus the rules prompt-enhancer's guard.mjs enforces
+// ✨ enhance modes: the prompt composition of github.com/ataberkus/prompt-enhancer at 8840729 (core/enhance.mjs `modes`,
+// `promptMode`, `checks` and the mode briefs). enhancer/*.md mirror core/*.md, with Video, Polish and 3D from 747fdc4.
+// Apex adapts principle.md's tool sentence: Pi's read/grep/find/ls instead of read/grep/glob, plus the rules guard.mjs enforces
 // (lookup limit, repository-only paths, no .env), because Apex runs the enhancer with --no-extensions and so has no guard.
 import {readFileSync} from 'node:fs';
 
 const part = name => readFileSync(new URL(`./enhancer/${name}.md`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const text = Object.fromEntries(['principle', 'coding', 'reach', 'product', 'system', 'system-fast', 'system-max', 'system-video',
-  'system-design', 'system-game', 'system-polish', 'system-3d', 'visual-design', 'interaction-design', 'creative-direction',
-  'cinematography', 'motion', 'video-quality', 'video-review'].map(name => [name, part(name)]));
+  'system-polish', 'system-3d', 'creative-direction', 'cinematography', 'motion', 'video-quality', 'video-review']
+  .map(name => [name, part(name)]));
 
 // Fills every {{name}}; a placeholder without a part fails the enhance instead of reaching the model.
 function fill(prompt, parts) {
@@ -49,21 +49,6 @@ const videoBrief = {
   review: ({videoReview}) => videoReview ? text['video-review'].trimEnd()
     : 'Use the requested output or an allowed smoke run for review. Only ask for extra preview renders if the user requests them.',
 };
-const designBrief = {
-  parts: {visual: 'visual-design', interaction: 'interaction-design'},
-  goal: 'the usability and visual identity of an open design',
-  detail: 'Describe one coherent design direction for open work. Keep a local correction brief and specific.',
-  review: ({smoke}) => smoke
-    ? 'For UI changes, use the single permitted smoke run to inspect the most demanding layout and interaction state. Check the result against the visual brief, correct issues and stop what was started.'
-    : 'For UI changes, use static layout and style checks. Only request a live visual check or screenshots if the user explicitly asks for them.',
-};
-const gameBrief = {
-  goal: 'the player’s decisions and the feel of an open game',
-  detail: 'Lead with the playable idea and show a consequential choice. Keep a targeted change local.',
-  review: ({smoke}) => smoke
-    ? 'For a playable change, use the single permitted playtest to check the critical action, its consequence and recovery, then stop what was started.'
-    : 'For a playable change, trace the rules statically. Only request a playtest if the user explicitly asks for one.',
-};
 const polishBrief = {
   goal: 'the finish of existing work within the requested scope',
   detail: 'Lead with the most important friction and its observable improvement. Keep a small refinement short.',
@@ -103,8 +88,6 @@ export const ENHANCE_MODES = {
   full: {label: 'Full', ...promptMode('system', 9, productBrief)},
   max: {label: 'Max', ...promptMode('system-max', 12, productBrief, 480)},
   video: {label: 'Video', ...promptMode('system-video', 12, videoBrief, 480)},
-  design: {label: 'Design', ...promptMode('system-design', 12, designBrief, 480)},
-  game: {label: 'Game', ...promptMode('system-game', 12, gameBrief, 480)},
   polish: {label: 'Polish', ...promptMode('system-polish', 12, polishBrief, 480)},
   '3d': {label: '3D', ...promptMode('system-3d', 12, sceneBrief, 480)},
 };
