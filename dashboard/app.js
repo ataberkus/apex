@@ -1250,7 +1250,15 @@ async function toggleEnhance() {
 }
 $('enhance').onclick = toggleEnhance;
 // The selection is per browser, like favorites; an unknown stored value leaves the page's default selected.
-try { if ([...$('enhance-mode').options].some(o => o.value === localStorage.enhanceMode)) $('enhance-mode').value = localStorage.enhanceMode; } catch { /* without storage the default stays */ }
+try {
+  const saved = localStorage.enhanceMode, picker = $('enhance-mode');
+  if (saved === 'design' || saved === 'game') {
+    picker.value = 'max';
+    localStorage.enhanceMode = picker.value;
+  } else if (saved) {
+    for (const option of picker.options) if (option.value === saved) { option.selected = true; break; }
+  }
+} catch { /* storage may be unavailable or read-only */ }
 $('enhance-mode').onchange = () => { try { localStorage.enhanceMode = $('enhance-mode').value; } catch { /* remembered choices are a convenience */ } };
 let dragDepth = 0;
 const draggingFiles = e => [...(e.dataTransfer?.types ?? [])].includes('Files');

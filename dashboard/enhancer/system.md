@@ -5,6 +5,8 @@ For a new surface in a named product, check a nearby user-facing example or the 
 
 For a stateful interaction, picture someone acting as soon as the next control looks ready. What confirms the action took effect? What happens if they try again or interrupt it? Where a missed action or stale state matters, specify the visible result of one deliberate input and the safe path back. Keep the relevant feedback in view with the action.
 
+For a new game set in a particular world, carry the main action through that world. What changes in the scene itself when the player succeeds or loses something? A score update alone can leave the action feeling disconnected from its setting.
+
 {{reach}}
 
 {{product}}
